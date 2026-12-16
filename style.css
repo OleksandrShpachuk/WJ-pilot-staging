@@ -70,6 +70,8 @@ input[type=file] { margin-bottom: .65rem; padding: .55rem; font-size: .9rem }
 .weld { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .8rem; min-height: 62px; padding: .7rem .85rem; border-radius: 11px; scroll-margin-bottom: 7rem }
 .weld input { width: 1.42rem; height: 1.42rem; min-height: 0; accent-color: #30d5bd; margin: 0 }
 .weld:has(:checked) { border-color: var(--mint); background: #163d44 }
+.weld.just-saved { border-color: var(--mint); box-shadow: inset 3px 0 var(--mint) }
+.weld .saved-marker { color: var(--mint) }
 .weld small { display: block }
 .badge { color: var(--muted); font-size: .8rem; max-width: 34vw }
 .badge::before { margin-right: .36rem }

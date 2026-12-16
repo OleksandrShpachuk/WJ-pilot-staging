@@ -100,6 +100,49 @@ load();
 // STAGING: never reads a production connection or credentials.
 
 const rows = new Map();
+let markedSaved = null;
+let returnTarget = null;
+let pendingReturnTimer = 0;
+
+function stopWeldReturn() {
+  returnTarget = null;
+  window.clearTimeout(pendingReturnTimer);
+}
+
+function showSavedWeld(id) {
+  const target = checks.get(id);
+  const row = target?.closest(".weld");
+  if (!row || target.disabled) return;
+  if (markedSaved) {
+    markedSaved.classList.remove("just-saved");
+    markedSaved.querySelector(".saved-marker").hidden = true;
+  }
+  markedSaved = row;
+  row.classList.add("just-saved");
+  row.querySelector(".saved-marker").hidden = false;
+  returnTarget = target;
+
+  function restore() {
+    if (returnTarget !== target || !target.isConnected || editor.open) return;
+    const active = document.activeElement;
+    if (active !== target && active !== document.body && active !== find("edit")) return;
+    if (active !== target) target.focus({preventScroll: true});
+    row.scrollIntoView({block: "center", behavior: "instant"});
+  }
+
+  restore();
+  // Chrome can finish closing the dialog or dismissing the Android keyboard
+  // after the submit handler. Re-anchor once after the viewport settles.
+  window.requestAnimationFrame(() => { if (returnTarget === target && document.activeElement !== target) restore(); });
+  pendingReturnTimer = window.setTimeout(() => {
+    restore();
+    if (returnTarget === target) stopWeldReturn();
+  }, 420);
+}
+
+for (const event of ["pointerdown", "touchstart", "keydown", "wheel"]) {
+  window.addEventListener(event, stopWeldReturn, {capture: true, passive: true});
+}
 function showCatalog() {
   const ids = Object.keys(catalog).filter(id => archived.has(id) === archiveView).sort();
   const next = ids.includes(project) ? project : ids[0] ?? null;
@@ -121,6 +164,8 @@ function showJournal(id) {
   records = {};
   state = {records: {}, pending: []};
   load();
+  stopWeldReturn();
+  markedSaved = null;
   checks.clear();
   rows.clear();
   const list = find("welds");
@@ -136,7 +181,11 @@ function showJournal(id) {
     const title = document.createElement("strong");
     title.textContent = id;
     const values = document.createElement("small");
-    detail.append(title, values);
+    const savedMarker = document.createElement("small");
+    savedMarker.className = "saved-marker";
+    savedMarker.hidden = true;
+    savedMarker.textContent = "Только что сохранён";
+    detail.append(title, values, savedMarker);
     const badge = document.createElement("span");
     row.append(checkbox, detail, badge);
     list.append(row);
@@ -261,11 +310,8 @@ form.onsubmit = event => {
   editor.close();
   find("feedback").textContent = "Сохранено на этом устройстве: " + saved.join(", ") + ".";
   update();
-  const target = checks.get(saved[0]);
-  if (target && !target.disabled) {
-    target.focus({preventScroll: true});
-    target.closest(".weld").scrollIntoView({block: "nearest"});
-  }
+  stopWeldReturn();
+  showSavedWeld(saved[0]);
   synchronize();
 };
 
