@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta name="theme-color" content="#0c1722">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; object-src 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
@@ -86,7 +86,9 @@
 <form id="form">
 <h2 id="form-title">Данные сварки</h2>
 <p id="selection" class="hint"></p>
-<label>Клеймо сварщика<input name="stamp" required maxlength="60" placeholder="Например, M-01"></label>
+<label for="stamp">Клеймо сварщика</label>
+<input id="stamp" name="stamp" required maxlength="60" placeholder="Например, M-01" aria-describedby="stamp-error">
+<p id="stamp-error" role="alert"></p>
 
 <label>Дата сварки<input name="date" type="date" min="1900-03-01" max="9999-12-31" required></label>
 <p class="hint" id="replace"></p>

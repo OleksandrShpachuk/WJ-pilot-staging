@@ -25,6 +25,58 @@ try {
 }
 const editor = find("editor");
 const form = find("form");
+const stampInput = find("stamp");
+const stampError = find("stamp-error");
+const mobileEditor = window.matchMedia("(max-width: 600px)");
+const visualViewport = window.visualViewport;
+
+function fitEditorToViewport(keepFocusVisible) {
+  if (!editor.open || !mobileEditor.matches) {
+    editor.style.removeProperty("--editor-bottom");
+    editor.style.removeProperty("--editor-height");
+    return;
+  }
+  if (visualViewport && Math.abs(visualViewport.scale - 1) < 0.02) {
+    const bottom = Math.max(0, window.innerHeight - visualViewport.offsetTop - visualViewport.height);
+    editor.style.setProperty("--editor-bottom", Math.round(bottom) + "px");
+    editor.style.setProperty("--editor-height", Math.floor(visualViewport.height) + "px");
+  } else {
+    editor.style.removeProperty("--editor-bottom");
+    editor.style.removeProperty("--editor-height");
+  }
+  const field = document.activeElement;
+  if (keepFocusVisible && field instanceof HTMLInputElement && editor.contains(field)) {
+    const bounds = editor.getBoundingClientRect();
+    const target = field.getBoundingClientRect();
+    if (target.bottom > bounds.bottom - 12) editor.scrollTop += target.bottom - bounds.bottom + 12;
+    else if (target.top < bounds.top + 12) editor.scrollTop -= bounds.top + 12 - target.top;
+  }
+}
+
+visualViewport?.addEventListener("resize", () => fitEditorToViewport(true));
+visualViewport?.addEventListener("scroll", () => fitEditorToViewport(false));
+window.addEventListener("resize", () => fitEditorToViewport(true));
+editor.addEventListener("focusin", () => fitEditorToViewport(true));
+editor.addEventListener("close", () => fitEditorToViewport(false));
+
+function clearStampError() {
+  stampInput.removeAttribute("aria-invalid");
+  stampError.textContent = "";
+}
+
+function showStampError() {
+  stampError.textContent = "Введите клеймо сварщика.";
+  stampInput.setAttribute("aria-invalid", "true");
+  stampInput.focus({preventScroll: true});
+  fitEditorToViewport(true);
+}
+
+stampInput.addEventListener("input", clearStampError);
+stampInput.addEventListener("invalid", event => {
+  if (!stampInput.validity.valueMissing) return;
+  event.preventDefault();
+  showStampError();
+});
 let records = {};
 let state = {records: {}, pending: []};
 const config = Object.freeze({url: "staging://local-api"});
@@ -144,7 +196,7 @@ function update() {
     const record = records[id];
     const pending = state.pending.some(change => change.weld === id);
     badge.className = pending ? "badge pending" : record ? "badge done" : "badge";
-    badge.textContent = pending ? "На устройстве" : record ? "В общем журнале" : "Пусто";
+    badge.textContent = pending ? "На устройстве · в очереди" : record ? "Сохранено в тестовом журнале" : "Пусто";
     values.textContent = record ? [record.stamp, record.date.split("-").reverse().join(".")].join(" · ") : "";
   }
 }
@@ -159,6 +211,7 @@ find("edit").onclick = () => {
   if (!project || archived.has(project) || !load()) return;
   editing = selected();
   form.reset();
+  clearStampError();
   const existing = editing.length === 1 ? records[editing[0]] : null;
   if (existing) {
     for (const name of ["stamp", "date"]) form.elements[name].value = existing[name];
@@ -169,6 +222,8 @@ find("edit").onclick = () => {
   find("replace").textContent = filled ? "Сохранение заменит данные в " + filled + " заполненных строках." : "";
   find("form-error").textContent = "";
   editor.showModal();
+  editor.scrollTop = 0;
+  fitEditorToViewport(true);
 };
 find("cancel").onclick = () => editor.close();
 form.onsubmit = event => {
@@ -183,7 +238,7 @@ form.onsubmit = event => {
     date: data.get("date")
   };
   if (!record.stamp) {
-    find("form-error").textContent = "Введите клеймо сварщика.";
+    showStampError();
     return;
   }
   if (!load()) {
@@ -201,10 +256,16 @@ form.onsubmit = event => {
     return;
   }
   load();
-  for (const id of editing) checks.get(id).checked = false;
+  const saved = [...editing];
+  for (const id of saved) checks.get(id).checked = false;
   editor.close();
-  find("feedback").textContent = editing.join(", ") + " сохранены на телефоне.";
+  find("feedback").textContent = "Сохранено на этом устройстве: " + saved.join(", ") + ".";
   update();
+  const target = checks.get(saved[0]);
+  if (target && !target.disabled) {
+    target.focus({preventScroll: true});
+    target.closest(".weld").scrollIntoView({block: "nearest"});
+  }
   synchronize();
 };
 
