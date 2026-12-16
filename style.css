@@ -1,0 +1,115 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.4 system-ui, sans-serif;
+  --bg: #0c1722;
+  --panel: #1d3040;
+  --line: #405569;
+  --muted: #b6c8d7;
+  --mint: #55e8ce;
+  --amber: #ffce75;
+  color: #f5f9ff;
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+[hidden], p:empty { display: none !important }
+body { margin: 0; background: radial-gradient(ellipse 52rem 34rem at 50% 0, #1a3446, transparent); overflow-wrap: anywhere }
+main, footer { max-width: 46rem; margin: auto; padding: 1rem }
+.brand, .section-title, .sync-line, .map-toolbar, summary, .brand span {
+  display: flex; align-items: center; gap: .65rem; justify-content: space-between;
+}
+.brand { font-size: .86rem; font-weight: 750; letter-spacing: .12em; color: var(--mint) }
+#connection { font-size: .82rem; letter-spacing: normal; gap: .45rem; border-radius: 2rem; background: #103c3c; padding: .36rem .78rem }
+#connection::before, .badge::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor }
+#connection.offline { color: var(--amber); background: #46341e }
+h1 { margin: 1rem 0; font-size: clamp(1.42rem, 6.7vw, 2rem); letter-spacing: -.035em }
+h2 { font-size: 1.35rem; margin: 0; letter-spacing: -.02em }
+p { margin: .52rem 0 }
+button, input, select, #map-download {
+  min-width: 0; min-height: 46px; border-radius: 11px; font: inherit; color: inherit;
+  background: #132333; border: 1px solid #53697c; padding: .65rem .8rem;
+}
+button, #map-download, summary, select, .weld { cursor: pointer; touch-action: manipulation }
+button { font-weight: 680; color: #061c21; background: linear-gradient(110deg,#3edbc4,#24c7b6); border-color: #69e4d3 }
+.secondary, #map-download { color: #f3f8ff; background: #304558; border-color: #52677b; text-decoration: none }
+.quiet { color: var(--mint); background: transparent; border-color: transparent; padding: .4rem }
+button:disabled { opacity: .53; cursor: default }
+button:enabled:active, summary:active { filter: brightness(1.25) }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
+.journal-views, .actions, .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem }
+.journal-views { padding: 4px; background: #0c1a28; border-radius: 14px; margin-bottom: .85rem }
+.journal-views [aria-pressed=false] { background: transparent; border-color: transparent; color: var(--muted) }
+.journal-views [aria-pressed=true] { background: #24cdb9; color: #052125; border-color: #63e3d3 }
+.project, details, .weld, dialog {
+  background: linear-gradient(120deg,#263b4d,#192a3a);
+  border: 1px solid var(--line); border-radius: 14px; padding: .9rem;
+}
+.project { padding-bottom: .35rem; box-shadow: 0 7px 20px #0002 }
+.project label, .hint, p[role=status], footer, .weld small, #replace { font-size: .875rem; color: var(--muted) }
+input:not([type=checkbox]), select { display: block; width: 100%; margin-top: .35rem }
+#journal { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums }
+.progress { display: grid; grid-template-columns: 1fr auto; gap: .45rem; margin: .85rem 0 .25rem }
+#percent, #feedback, #selection { color: var(--mint) }
+progress { appearance: none; width: 100%; height: .65rem; border: none; background: #455e72; border-radius: 1rem; overflow: hidden; grid-column: 1/-1 }
+progress::-webkit-progress-bar { background: #455e72 }
+progress::-webkit-progress-value { background: linear-gradient(90deg,#21c1b6,#54e3a9); border-radius: 1rem }
+progress::-moz-progress-bar { background: #38d7b4 }
+#sync-now { min-width: 46px; display: grid; place-items: center }
+details { margin-top: .55rem; padding: 0 .9rem }
+summary { justify-content: flex-start; list-style: none; min-height: 51px; font-weight: 620 }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; margin-left: auto; margin-right: .25rem; width: .48rem; height: .48rem; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none }
+details[open] > summary::after { transform: rotate(225deg) }
+details[open] { padding-bottom: .9rem }
+summary svg { flex: none; color: #9deee3 }
+details details { background: #132331 }
+input[type=file] { margin-bottom: .65rem; padding: .55rem; font-size: .9rem }
+#archive-action { font-size: .9rem; min-height: 44px; padding: 0 .4rem }
+.section-title { margin-top: .9rem }
+.hint { margin: 0 0 .7rem }
+#welds { display: grid; gap: .45rem }
+.weld { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .8rem; min-height: 62px; padding: .7rem .85rem; border-radius: 11px; scroll-margin-bottom: 7rem }
+.weld input { width: 1.42rem; height: 1.42rem; min-height: 0; accent-color: #30d5bd; margin: 0 }
+.weld:has(:checked) { border-color: var(--mint); background: #163d44 }
+.weld small { display: block }
+.badge { color: var(--muted); font-size: .8rem; max-width: 34vw }
+.badge::before { margin-right: .36rem }
+.done { color: #67e9b5 }
+.pending, #replace { color: var(--amber) }
+.actions { position: sticky; bottom: 0; background: #0c1722f7; border-top: 1px solid var(--line); padding: .7rem 0 max(.65rem,env(safe-area-inset-bottom)); margin-top: .8rem }
+.actions button, .form-actions button { padding: .6rem .25rem; min-height: 51px }
+#feedback { grid-column: 1/-1; margin: 0 }
+footer { text-align: center }
+dialog { width: min(94vw,29rem); color: inherit; padding: 1.2rem; box-shadow: 0 14px 60px #0006; max-height: 94dvh }
+dialog::backdrop { background: #030d18bd }
+form label { display: block; margin: .85rem 0; font-weight: 550 }
+#selection { max-height: 18vh; overflow: auto; margin-top: .45rem }
+#form-error { color: #ffaaa7 }
+#map-list { list-style: none; padding: 0; margin: 0 }
+#map-list li { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .55rem }
+.map-name { flex: 1 1 14rem; text-align: left; overflow-wrap: anywhere }
+#map-viewer[open] { display: flex; flex-direction: column; width: min(97vw,72rem); max-width: 100%; height: 95dvh; padding: .7rem; gap: .55rem }
+#map-name { font-size: 1rem; max-height: 12vh; overflow: auto }
+.map-toolbar { flex-wrap: wrap; justify-content: flex-start; gap: .4rem }
+.map-toolbar button { min-width: 46px }
+#map-download { font-weight: 600 }
+#map-pages { min-height: 0; flex: 1; background: var(--bg); overflow: auto }
+#map-pages canvas { display: block; margin: 0 auto .65rem; background: white }
+@media (max-width: 600px) {
+  main { padding: .85rem }
+  #editor { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 22px 22px 0 0; padding-bottom: max(1.2rem,env(safe-area-inset-bottom)) }
+}
+@media (max-width: 370px) {
+  .weld { gap: .55rem; padding: .6rem }
+  .actions, .badge { font-size: .8rem }
+}
+@media (min-width: 940px) {
+  main { max-width: 72rem; display: grid; grid-template-columns: 22rem minmax(0,1fr); column-gap: 2rem; align-items: start }
+  .intro { grid-row: 1/3; position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; padding: .25rem }
+  h1 { font-size: 1.68rem }
+  .section-title { margin-top: 0 }
+  .actions { grid-column: 2; align-self: end }
+}
+
+.staging-banner { background:#442d14; color:#ffdd9b; border:1px solid #c88d36; border-radius:12px; padding:10px 12px; margin:10px 0 16px; display:grid; gap:4px; }
+.staging-banner strong { font-size:13px; letter-spacing:.08em; }
+.staging-banner span {font-size:12px;line-height:1.4;}

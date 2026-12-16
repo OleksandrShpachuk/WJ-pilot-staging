@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c1722">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; object-src 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>WJ App — STAGING</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./journal.js"></script>
+<script defer src="./xlsx.js"></script>
+<script defer src="./staging-api.js"></script>
+<script defer src="./app.js"></script>
+<script defer src="./weld-map.js"></script>
+</head>
+<body>
+<main>
+<section class="intro">
+<div class="brand"><span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21h15V3H6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h14M3 18q0 3 3 3M8 7h8M8 11h5"/></svg> WJ APP</span><span id="connection" role="status"></span></div>
+<div class="staging-banner"><strong>STAGING · v0.6.0</strong><span>Только вымышленные данные. Синхронизация на этом устройстве.</span></div>
+<h1>Сварочные журналы</h1>
+<div class="journal-views" aria-label="Список журналов">
+<button type="button" class="secondary" id="active-view" aria-pressed="true">Активные</button>
+<button type="button" class="secondary" id="archive-view" aria-pressed="false">Архив</button>
+</div>
+<p id="empty-view" role="status" hidden></p>
+<div class="project">
+<label for="journal">Проект и дробь</label>
+<select id="journal"></select>
+<div class="progress"><span id="count"></span><strong id="percent"></strong><progress id="progress" aria-labelledby="count" max="12"></progress></div>
+<div class="sync-line"><p id="sync-status" role="status"></p>
+<button title="Синхронизировать" id="sync-now" type="button" class="quiet" aria-label="Синхронизировать"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></svg></button>
+</div>
+<button type="button" id="archive-action" class="quiet" hidden>В архив</button>
+<p id="archive-status" role="status" hidden></p>
+</div>
+<details id="map-panel" hidden aria-label="Карта швов">
+<summary><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg>Карты швов</summary>
+<ul id="map-list"></ul>
+<p id="map-status" role="status"></p>
+<details id="map-upload-panel">
+<summary>Добавить карты PDF</summary>
+<label for="map-file">Файлы PDF (до 5 МБ каждый)</label>
+<input id="map-file" type="file" multiple accept=".pdf,application/pdf">
+<button type="button" id="map-upload" disabled>Прикрепить</button>
+</details>
+</details>
+<details id="excel-panel">
+<summary><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h10l5 5v15H5zM14 2v6h6M9 12l6 6m0-6-6 6"/></svg>Журнал Excel</summary>
+<label>Добавить, обновить или выбрать для выгрузки (.xlsx)<input type="file" id="template" accept=".xlsx"></label>
+<button id="register" type="button" disabled>Добавить в общий список</button>
+<p id="template-status" role="status"></p>
+</details>
+<details>
+<summary><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></svg>Настройки связи</summary>
+<p class="hint">Тестовый API работает локально. Рабочие ключи и адрес сервера не принимаются.</p>
+<p id="offline" role="status">Подготовка работы без связи…</p>
+</details>
+</section>
+<section aria-labelledby="weld-title">
+<div class="section-title"><h2 id="weld-title">Швы</h2><button type="button" class="quiet" id="all">Выбрать все</button></div>
+<p class="hint">Отметьте швы с одинаковыми данными для группового ввода.</p>
+<div id="welds"></div>
+</section>
+<div class="actions">
+<button id="edit" type="button" disabled>Заполнить</button>
+<button id="export" class="secondary" type="button" disabled>Скачать Excel</button>
+<p id="feedback" role="status"></p>
+</div>
+</main>
+<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.6.0 · STAGING</footer>
+<dialog id="map-viewer" aria-labelledby="map-name">
+<h2 id="map-name">Карта швов</h2>
+<header class="map-toolbar">
+<button type="button" class="secondary" id="map-close">Закрыть</button>
+<button type="button" class="secondary" id="map-minus" aria-label="Уменьшить">−</button>
+<button type="button" class="secondary" id="map-plus" aria-label="Увеличить">+</button>
+<a id="map-download">Скачать PDF</a>
+</header>
+<p id="map-render-status" role="status"></p>
+<div id="map-pages"></div>
+</dialog>
+<dialog id="editor" aria-labelledby="form-title">
+<form id="form">
+<h2 id="form-title">Данные сварки</h2>
+<p id="selection" class="hint"></p>
+<label>Клеймо сварщика<input name="stamp" required maxlength="60" placeholder="Например, M-01"></label>
+
+<label>Дата сварки<input name="date" type="date" min="1900-03-01" max="9999-12-31" required></label>
+<p class="hint" id="replace"></p>
+<div class="form-actions"><button type="button" class="secondary" id="cancel">Отмена</button><button type="submit">Сохранить</button></div>
+<p id="form-error" role="alert"></p>
+</form>
+</dialog>
+</body>
+</html>
