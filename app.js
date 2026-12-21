@@ -338,6 +338,7 @@ function update() {
   find("percent").textContent = welds.length ? Math.round(done * 100 / welds.length) + "%" : "—";
   find("progress").value = done;
   find("progress").max = welds.length || 1;
+  find("progress").parentElement?.style.setProperty("--filled", String(done / (welds.length || 1)));
   const isArchived = archived.has(project);
   const move = find("archive-action");
   move.hidden = !project || !archiveSupported;
@@ -694,3 +695,14 @@ setInterval(() => {
   if (!document.hidden) synchronize();
 }, 30000);
 synchronize();
+
+// Keep the two compact headers aligned even when text zoom wraps a label.
+if (typeof ResizeObserver !== "undefined") {
+  const tools = document.querySelector(".utility-panels");
+  const headers = tools.querySelectorAll(":scope > details > summary");
+  const measure = new ResizeObserver(() => {
+    const height = Math.max(...Array.from(headers, header => header.scrollHeight));
+    tools.style.setProperty("--header-height", height + "px");
+  });
+  headers.forEach(header => measure.observe(header));
+}

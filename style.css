@@ -297,3 +297,86 @@ footer { color: var(--muted); font-size: .8rem; }
 
 /* UI-6A: semantic color roles; no motion or interaction changes. */
 #feedback[data-tone="success"] { color: var(--success) }
+
+/* UI-6B. Preserve native disclosure, progress and dialog semantics. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --settle: cubic-bezier(.2,.75,.25,1); }
+  button, #map-download, .weld, #connection, #sync-status, .badge {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out,
+      color 140ms ease-out, transform 120ms var(--settle);
+  }
+  button:enabled:active, #map-download:active {
+    filter: none;
+    transform: scale(.975);
+  }
+  summary:active { filter: none; color: var(--accent-text); }
+  summary::after { transition: transform 180ms var(--settle); }
+  details { transition: padding-bottom 200ms var(--settle); }
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      height: 0;
+      opacity: 0;
+      transition: height 200ms var(--settle), opacity 150ms ease-out,
+        content-visibility 200ms allow-discrete;
+    }
+    details[open]::details-content { height: auto; opacity: 1; }
+  }
+
+  /* Keep the native value up to date while the visual fill catches up. */
+  @supports (transform: scaleX(1)) {
+    .progress { position: relative; }
+    #progress { opacity: 0; }
+    .progress::before, .progress::after {
+      content: ""; position: absolute; inset: auto 0 0; height: .65rem;
+      border-radius: 1rem; background: var(--field); pointer-events: none;
+    }
+    .progress::after {
+      background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line);
+      transform-origin: left; transform: scaleX(var(--filled, 0));
+      transition: transform 230ms var(--settle);
+    }
+  }
+
+  #editor { --enter-y: 10px; }
+  @media (max-width: 600px) { #editor { --enter-y: 28px; } }
+  #editor[open] { animation: editor-in 190ms var(--settle); }
+  #editor[open]::backdrop { animation: shade-in 150ms ease-out; }
+  @keyframes editor-in { from { opacity: 0; transform: translateY(var(--enter-y)); } }
+  @keyframes shade-in { from { opacity: 0; } }
+}
+
+/* Slide the second header below the first while the two panels expand.
+   The original grid remains the fallback for older browsers and reduced motion. */
+@media (min-width: 371px) and (prefers-reduced-motion: no-preference) {
+  .utility-panels[style] {
+    display: flex; flex-direction: column; align-items: stretch;
+    --half-gap: calc(50% + .2rem);
+  }
+  .utility-panels[style] > details {
+    min-width: 0;
+    transition: margin-top 90ms var(--settle),
+      margin-left 140ms var(--settle) 90ms, margin-right 140ms var(--settle) 90ms,
+      padding-bottom 200ms var(--settle);
+  }
+  .utility-panels[style]:not(:has(> details[open])) > details {
+    transition-delay: 140ms, 0ms, 0ms, 0ms;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .utility-panels[style] > details::details-content { transition-duration: 140ms; }
+    .utility-panels[style] > details[open]::details-content { transition-delay: 90ms; }
+  }
+  .utility-panels[style]:not(:has(> details[open])) > details:first-child {
+    margin-right: var(--half-gap);
+  }
+  .utility-panels[style]:not(:has(> details[open])) > details:last-child {
+    margin-left: var(--half-gap);
+    margin-top: calc(-1 * var(--header-height) - 2px);
+  }
+  .utility-panels[style] > details { min-height: calc(var(--header-height) + 2px); }
+}
+@media (forced-colors: active) {
+  #progress { opacity: 1; }
+  .progress::before, .progress::after { display: none; }
+}
