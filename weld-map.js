@@ -22,6 +22,50 @@
   let zoom = 1;
   let renderQueue = Promise.resolve();
   let objectUrl;
+  let openedMap = null;
+  let mapPhase = "checking";
+  let mapMessage = "";
+  let mapTone = "warning";
+  let lastCheck = null;
+  const refreshButton = find("map-refresh");
+
+  function setMapState(phase, message = "", tone = "warning") {
+    mapPhase = phase;
+    mapMessage = message;
+    mapTone = tone;
+    showMaps();
+  }
+
+  function revisionInfo(saved) {
+    if (saved.expectedRevision && saved.expectedRevision !== saved.revision) {
+      return {text: saved.file
+        ? "Устаревшая копия. Новая ревизия: " + saved.expectedName + " — ещё не загружена."
+        : "Новая ревизия ещё не загружена.", tone: "warning"};
+    }
+    if (!saved.file) return {text: "PDF ещё не загружен на устройство.", tone: "warning"};
+    if (!navigator.onLine || mapPhase !== "verified") return {
+      text: "Локальная копия · актуальность не подтверждена.", tone: "warning"};
+    return {text: "Ревизия проверена · PDF на устройстве.", tone: "success"};
+  }
+
+  function updateViewerWarning() {
+    if (!viewer.open || !openedMap) return;
+    const latest = current.find(item => item.id === openedMap.id);
+    let warning = "";
+    if (latest?.expectedRevision && latest.expectedRevision !== openedMap.revision) {
+      warning = "Открыта старая ревизия. Новая: " + latest.expectedName + " — ещё не загружена.";
+    } else if (latest && latest.revision !== openedMap.revision) {
+      warning = "Открыта старая ревизия. Закройте карту и откройте " + latest.name + ".";
+    } else if (!latest && mapPhase === "verified") {
+      warning = "Этой карты больше нет в актуальном списке. Открыта локальная копия.";
+    } else {
+      const info = revisionInfo(latest ?? openedMap);
+      if (info.tone === "warning") warning = info.text;
+    }
+    const notice = find("map-revision-warning");
+    setNotice("map-revision-warning", warning, "warning");
+    notice.hidden = !warning;
+  }
 
   function database() {
     if (!dbPromise) dbPromise = new Promise((resolve, reject) => {
@@ -58,7 +102,7 @@
 
   let canReplace = false;
 
-  function showMaps(message = "") {
+  function showMaps() {
     const canEdit = canUpload && navigator.onLine && !archived.has(project) && !mutating;
     find("map-upload-panel").hidden = !project || archived.has(project);
     find("map-upload").disabled = !canEdit || !fileInput.files.length;
@@ -70,7 +114,15 @@
       open.textContent = saved.name;
       open.disabled = !saved.file;
       open.onclick = () => openMap(saved);
-      row.append(open);
+      const info = document.createElement("div");
+      info.className = "map-file-info";
+      const revision = document.createElement("small");
+      revision.className = "map-revision";
+      const state = revisionInfo(saved);
+      revision.textContent = state.text;
+      revision.dataset.tone = state.tone;
+      info.append(open, revision);
+      row.append(info);
       if (canEdit) {
         const remove = document.createElement("button");
         remove.type = "button";
@@ -91,13 +143,17 @@
             picker.accept = ".pdf,application/pdf";
             picker.onchange = () => {
               const file = picker.files[0];
-              if (file && current.includes(saved) &&
-                  confirm("Заменить «" + saved.name + "» на «" + file.name + "»?")) {
+              if (!file) return;
+              if (!current.includes(saved) || !canUpload || !navigator.onLine || mutating) {
+                setNotice("map-status", "Замена не начата: список карт или связь изменились. Проверьте ревизии и выберите файл снова.", "warning");
+                return;
+              }
+              if (confirm("Заменить «" + saved.name + "» на «" + file.name + "»?")) {
                 changeMaps(async (connection, id) => {
                   await uploadMap(connection, id, file, {
                     mapAction: "replace", mapId: saved.id, expectedRevision: saved.revision
                   });
-                  return "Новая ревизия сохранена на сервере.";
+                  return {message: "Замена подтверждена тестовым API. Проверьте статус загрузки новой ревизии.", tone: "success"};
                 });
               }
             };
@@ -108,10 +164,28 @@
       }
       return row;
     }));
-    status.textContent = message || (current.length
-      ? current.every(item => item.file) && rendererReady ? "Карты доступны без связи." :
-        "Можно открыть карты, сохранённые на устройстве."
-      : "Карты не прикреплены.");
+    let message = mapMessage;
+    let tone = mapTone;
+    if (!message) {
+      if (mapPhase === "verified") {
+        message = current.length ? (rendererReady
+          ? "Ревизии проверены · карты доступны без связи."
+          : "Ревизии проверены, но просмотрщик недоступен. PDF можно скачать.")
+          : "Карты не прикреплены.";
+        tone = current.length && !rendererReady ? "warning" : "success";
+        if (lastCheck) message += " " + lastCheck.toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+      } else if (!navigator.onLine) {
+        message = current.length ? "Без связи. Доступны только локальные копии; проверьте ревизии после подключения."
+          : "Без связи. На устройстве пока нет карт этого журнала.";
+      } else {
+        message = "Проверка ревизий…";
+      }
+    }
+    setNotice("map-status", message, tone);
+    refreshButton.hidden = !project;
+    refreshButton.disabled = !navigator.onLine || !!mutating || mapPhase === "checking";
+    refreshButton.textContent = mapPhase === "error" ? "Повторить проверку карт" : "Проверить ревизии";
+    updateViewerWarning();
   }
 
   async function refreshMap() {
@@ -119,7 +193,7 @@
     const connection = config;
     panel.hidden = !id;
     const key = id && connection ? JSON.stringify([connection.url, id]) : null;
-    if (mutating === key && key) return;
+    if (mutating === key && key) { showMaps(); return; }
     const sequence = ++generation;
     if (key !== selectedKey) {
       selectedKey = key;
@@ -127,11 +201,12 @@
       if (viewer.open) viewer.close();
       current = [];
       rendererReady = false;
+      lastCheck = null;
     }
     canUpload = false;
-    showMaps("Загрузка карт…");
+    setMapState(navigator.onLine ? "checking" : "offline", navigator.onLine ? "Проверка ревизий…" : "Загрузка локальных карт…");
     if (!key) {
-      showMaps("Подключите синхронизацию, чтобы загрузить карты.");
+      setMapState("offline", "Выберите журнал, чтобы загрузить карты.");
       return;
     }
     try {
@@ -141,27 +216,28 @@
       const ready = current.length ? Boolean(await prepareRenderer().catch(() => false)) : false;
       if (sequence !== generation) return;
       rendererReady = ready;
+      if (!navigator.onLine) { setMapState("offline"); return; }
       showMaps();
-      if (!navigator.onLine) {
-        if (!current.length) showMaps("На устройстве пока нет карт этого журнала.");
-        return;
-      }
 
       const result = await mapRequest(connection, id, {mapAction: "list"});
-      if (!Array.isArray(result.maps)) throw new Error("Обновите Apps Script для работы с несколькими картами.");
+      if (!Array.isArray(result.maps)) throw new Error("Тестовый API не вернул список карт.");
       if (sequence !== generation) return;
       const previous = current;
       const maps = result.maps.map(map => ({
-        ...map, file: previous.find(item => item.revision === map.revision)?.file
+        ...map, file: previous.find(item => item.id === map.id && item.revision === map.revision)?.file
       }));
-      const available = maps.map(map => map.file ? map :
-        previous.find(item => item.id === map.id && item.file) ?? map);
+      const available = maps.map(map => {
+        if (map.file) return map;
+        const old = previous.find(item => item.id === map.id && item.file);
+        return old ? {...old, expectedRevision: map.revision, expectedName: map.name} : map;
+      });
       current = available;
       await cacheMap(key, available);
       if (sequence !== generation) return;
-      showMaps();
+      setMapState("checking", "Проверены номера ревизий. Загрузка недостающих PDF…");
       for (const [index, map] of maps.entries()) {
         if (sequence !== generation) return;
+        if (!navigator.onLine) { setMapState("offline"); return; }
         if (map.file) continue;
         const {map: remote} = await mapRequest(connection, id, {mapAction: "get", mapId: map.id});
         if (sequence !== generation) return;
@@ -180,11 +256,18 @@
       const readyAfterDownload = maps.length ? Boolean(await prepareRenderer().catch(() => false)) : false;
       if (sequence !== generation) return;
       rendererReady = readyAfterDownload;
-      canUpload = true;
+      canUpload = navigator.onLine;
       canReplace = result.replaceSupported === true;
-      showMaps();
+      if (navigator.onLine) {
+        lastCheck = new Date();
+        setMapState("verified");
+      } else setMapState("offline");
     } catch (error) {
-      if (sequence === generation) showMaps(error.message);
+      if (sequence === generation) {
+        canUpload = false;
+        setMapState("error", "Не удалось проверить или загрузить карты. " +
+          (error?.message || String(error)) + " Локальные копии сохранены, если были доступны. Повторите проверку.", "error");
+      }
     }
   }
 
@@ -195,18 +278,25 @@
     if (!id || !connection || !key || !canUpload || mutating || !navigator.onLine || archived.has(id)) return;
     mutating = key;
     ++generation;
-    showMaps("Сохранение изменений…");
-    let message = "";
+    setMapState("saving", "Сохранение изменений…");
+    let outcome;
     try {
-      message = await action(connection, id);
+      outcome = await action(connection, id);
     } catch (error) {
-      message = error.message;
+      outcome = {message: "Изменение не подтверждено. " + (error?.message || String(error)) + " Проверьте список карт перед повтором.", tone: "error"};
     } finally {
       mutating = null;
       if (selectedKey === key) {
         await refreshMap();
-        if (selectedKey === key && message) status.textContent += " " + message;
-      }
+        if (selectedKey === key && outcome?.message) {
+          setNotice("map-status", status.textContent + " " + outcome.message,
+            mapPhase === "error" || outcome.tone === "error" ? "error" :
+              mapPhase === "verified" && outcome.tone === "success" ? "success" : "warning");
+          // Retain outcome across a file-picker change until next explicit refresh.
+          mapMessage = status.textContent;
+          mapTone = status.dataset.tone;
+        }
+      } else showMaps();
     }
   }
 
@@ -215,9 +305,9 @@
     await changeMaps(async (connection, id) => {
       const result = await mapRequest(connection, id, {mapAction: "remove", mapId: saved.id});
       if (!Array.isArray(result.maps) || result.maps.some(map => map.id === saved.id)) {
-        throw new Error("Сервер не подтвердил удаление карты.");
+        throw new Error("Тестовый API не подтвердил удаление карты.");
       }
-      return "Карта удалена из журнала.";
+      return {message: "Удаление подтверждено тестовым API.", tone: "success"};
     });
   }
 
@@ -233,7 +323,7 @@
       reader.readAsDataURL(file);
     });
     const {map} = await mapRequest(connection, id, {...action, name: file.name, data});
-    if (!map?.id) throw new Error("Сервер не подтвердил загрузку.");
+    if (!map?.id) throw new Error("Тестовый API не подтвердил загрузку.");
   }
 
   fileInput.onchange = () => showMaps();
@@ -249,8 +339,12 @@
           errors.push(file.name + " — " + error.message);
         }
       }
-      if (project === id && config === connection) fileInput.value = "";
-      return errors.join(" ");
+      const count = files.length - errors.length;
+      // Do not leave successful files selected for a repeat upload.
+      if (project === id && config === connection && count) fileInput.value = "";
+      return errors.length ? {message: "Подтверждено: " + count + " из " + files.length +
+        ". " + errors.join(" ") + " Перед повторной загрузкой выберите только не добавленные файлы.", tone: "error"} :
+        {message: "Добавлено PDF: " + count + ".", tone: "success"};
     });
   };
 
@@ -277,21 +371,23 @@
       if (currentPdf === pdf && scale === zoom) renderStatus.textContent = "";
     }).catch(error => {
       console.error("Weld map rendering", error);
-      if (currentPdf === pdf && viewer.open) renderStatus.textContent = "Ошибка отображения: " + (error?.message || String(error)) + ". Можно скачать файл.";
+      if (currentPdf === pdf && viewer.open) setNotice("map-render-status", "Ошибка отображения: " + (error?.message || String(error)) + ". Можно скачать PDF или закрыть и открыть карту снова.", "error");
     });
   }
 
   async function openMap(saved) {
-    if (!saved || viewer.open) return;
+    if (!saved?.file || viewer.open) return;
+    openedMap = saved;
     zoom = 1;
     pages.replaceChildren();
-    renderStatus.textContent = "Открытие карты…";
+    setNotice("map-render-status", "Открытие карты…", "warning");
     objectUrl = URL.createObjectURL(saved.file);
     const openedUrl = objectUrl;
     download.href = objectUrl;
     download.download = saved.name;
     find("map-name").textContent = saved.name;
     viewer.showModal();
+    updateViewerWarning();
     let stage = "загрузка библиотеки";
     try {
       const pdfjs = await prepareRenderer();
@@ -311,7 +407,7 @@
     } catch (error) {
       console.error("Weld map PDF", stage, error);
       if (viewer.open && objectUrl === openedUrl) {
-        renderStatus.textContent = "Ошибка (" + stage + "): " + (error?.message || String(error)) + ". PDF можно скачать.";
+        setNotice("map-render-status", "Ошибка (" + stage + "): " + (error?.message || String(error)) + ". PDF можно скачать или открыть снова.", "error");
       }
     }
   }
@@ -322,6 +418,8 @@
   viewer.addEventListener("close", () => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
+    openedMap = null;
+    find("map-revision-warning").hidden = true;
     const pdf = currentPdf;
     currentPdf = null;
     renderQueue.finally(() => pdf?.destroy()).catch(() => {});
@@ -329,6 +427,14 @@
   });
   window.addEventListener("weld-map-context", refreshMap);
   window.addEventListener("online", refreshMap);
+  window.addEventListener("offline", () => {
+    canUpload = false;
+    // Invalidate any in-flight metadata/download request. Cached PDFs remain usable.
+    // A mutation already submitted must finish before refreshing its outcome.
+    if (!mutating || mutating !== selectedKey) refreshMap();
+    else showMaps();
+  });
+  refreshButton.onclick = refreshMap;
   find("sync-now").addEventListener("click", refreshMap);
   refreshMap();
 })();

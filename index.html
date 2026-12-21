@@ -19,7 +19,7 @@
 <main>
 <section class="intro">
 <div class="brand"><span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21h15V3H6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h14M3 18q0 3 3 3M8 7h8M8 11h5"/></svg> WJ APP</span><span id="connection" role="status"></span></div>
-<div class="staging-banner"><strong>STAGING · v0.6.0 · UI-3</strong><span>Только вымышленные данные. Синхронизация на этом устройстве.</span></div>
+<div class="staging-banner"><strong>STAGING · v0.6.0 · UI-4</strong><span>Только вымышленные данные. Синхронизация на этом устройстве.</span></div>
 <h1>Сварочные журналы</h1>
 <div class="journal-views" aria-label="Список журналов">
 <button type="button" class="secondary" id="active-view" aria-pressed="true">Активные</button>
@@ -30,7 +30,7 @@
 <div class="project-head"><label for="journal">Проект и дробь</label><button type="button" id="archive-action" class="quiet" hidden>В архив</button></div>
 <select id="journal"></select>
 <div class="progress"><span id="count"></span><strong id="percent"></strong><progress id="progress" aria-labelledby="count" max="12"></progress></div>
-<div class="sync-line"><p id="sync-status" role="status"></p>
+<div class="sync-line"><div class="sync-copy" role="status" aria-atomic="true"><p id="sync-status"></p><p id="sync-detail"></p></div>
 <button title="Синхронизировать" id="sync-now" type="button" class="quiet" aria-label="Синхронизировать"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></svg></button>
 </div>
 <p id="archive-status" role="status" hidden></p>
@@ -38,7 +38,8 @@
 <details id="map-panel" hidden aria-label="Карта швов">
 <summary><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg>Карты швов</summary>
 <ul id="map-list"></ul>
-<p id="map-status" role="status"></p>
+<p id="map-status" role="status" aria-atomic="true"></p>
+<button type="button" class="quiet" id="map-refresh" hidden>Повторить проверку карт</button>
 <details id="map-upload-panel">
 <summary>Добавить карты PDF</summary>
 <label for="map-file">Файлы PDF (до 5 МБ каждый)</label>
@@ -83,11 +84,12 @@
 </section>
 <div class="actions">
 <button id="edit" type="button" disabled>Заполнить</button>
-<button id="export" class="secondary" type="button" disabled>Скачать Excel</button>
+<button id="export" aria-describedby="export-hint" class="secondary" type="button" disabled>Скачать Excel</button>
+<p id="export-hint" class="hint" hidden></p>
 <p id="feedback" role="status"></p>
 </div>
 </main>
-<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.6.0 · UI-3 · STAGING</footer>
+<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.6.0 · UI-4 · STAGING</footer>
 <dialog id="map-viewer" aria-labelledby="map-name">
 <h2 id="map-name">Карта швов</h2>
 <header class="map-toolbar">
@@ -96,6 +98,7 @@
 <button type="button" class="secondary" id="map-plus" aria-label="Увеличить">+</button>
 <a id="map-download">Скачать PDF</a>
 </header>
+<p id="map-revision-warning" role="status" class="map-revision-warning" hidden></p>
 <p id="map-render-status" role="status"></p>
 <div id="map-pages"></div>
 </dialog>

@@ -83,15 +83,65 @@ const config = Object.freeze({url: "staging://local-api"});
 let syncing = false;
 let repeatSync = false;
 let editing = [];
+let loadError = false;
+let syncError = "";
+const verifiedAt = new Map();
+
+function setNotice(id, message, tone = "") {
+  const element = find(id);
+  if (element.textContent !== message) element.textContent = message;
+  if (element.dataset.tone !== tone) element.dataset.tone = tone;
+}
+
+function renderSyncStatus() {
+  const queued = new Set(state.pending.map(change => change.weld)).size;
+  const local = queued ? "На устройстве: " + queued + " шв. ожидают синхронизации." : "";
+  let title = "", detail = local, tone = "";
+  if (loadError) {
+    title = "Ошибка чтения данных"; tone = "error";
+    detail = "Записи не удалялись. Откройте журнал заново или повторите синхронизацию.";
+  } else if (!project) {
+    title = "Журнал не выбран";
+    detail = syncError ? "Ошибка синхронизации: " + syncError : "";
+    tone = syncError ? "error" : "";
+  } else if (!navigator.onLine) {
+    title = "Без связи · локальный режим"; tone = "warning";
+    detail = local || "Записи доступны на устройстве; проверка при подключении.";
+  } else if (syncError && !syncing) {
+    title = "Синхронизация не завершена"; tone = "error";
+    detail = [local, syncError, "Нажмите кнопку синхронизации для повтора."].filter(Boolean).join(" ");
+  } else if (syncing) {
+    title = "Синхронизация…"; tone = "warning";
+    detail = local || "Проверка тестового журнала.";
+  } else if (queued) {
+    title = "Ожидает синхронизации"; tone = "warning";
+  } else if (verifiedAt.has(project)) {
+    title = "Тестовый журнал синхронизирован"; tone = "success";
+    detail = "На этом устройстве · " + verifiedAt.get(project).toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+  } else {
+    title = "Ожидает проверки"; tone = "warning";
+    detail = "Записи доступны локально.";
+  }
+  setNotice("sync-status", title, tone);
+  setNotice("sync-detail", detail);
+  const retry = find("sync-now");
+  retry.disabled = !navigator.onLine || syncing || moving;
+  const label = syncError ? "Повторить синхронизацию" : "Синхронизировать";
+  retry.title = label;
+  retry.setAttribute("aria-label", label);
+}
+
 
 function load() {
   try {
     state = project ? stored(project) : {records: {}, pending: []};
     records = {...state.records};
+    loadError = false;
     for (const {weld, stamp, date} of state.pending) records[weld] = {stamp, date};
     return true;
   } catch {
-    find("feedback").textContent = "Не удалось прочитать записи на телефоне.";
+    loadError = true;
+    setNotice("feedback", "Не удалось прочитать записи на телефоне.", "error");
     return false;
   }
 }
@@ -281,6 +331,7 @@ function selected() {
 
 function update() {
   applyWeldFilter();
+  renderSyncStatus();
   const selection = selected().length;
   const done = welds.filter(({id}) => records[id]).length;
   find("count").textContent = "Заполнено " + done + " из " + welds.length;
@@ -291,15 +342,20 @@ function update() {
   const move = find("archive-action");
   move.hidden = !project || !archiveSupported;
   move.textContent = isArchived ? "Вернуть в работу" : "В архив";
-  move.disabled = syncing || moving || !config || !navigator.onLine || state.pending.length > 0;
-  find("edit").disabled = selection === 0 || !project || isArchived;
+  move.disabled = syncing || moving || !config || !navigator.onLine || state.pending.length > 0 || loadError;
+  find("edit").disabled = selection === 0 || !project || isArchived || loadError;
   find("all").disabled = !project || isArchived || !visibleIds.length;
   find("select-empty").disabled = !project || isArchived ||
     !welds.some(({id}) => !records[id] && matchesSearch(id));
   for (const checkbox of checks.values()) checkbox.disabled = isArchived;
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
-  find("export").disabled = done === 0 || !matches || state.pending.length > 0;
+  find("export").disabled = done === 0 || !matches || state.pending.length > 0 || loadError;
+  const exportHint = find("export-hint");
+  exportHint.textContent = loadError ? "Выгрузка недоступна: ошибка чтения." :
+    state.pending.length ? "Выгрузка после синхронизации записей." :
+    project && done && !matches ? "Для выгрузки выберите соответствующий Excel в разделе «Журнал Excel»." : "";
+  exportHint.hidden = !exportHint.textContent;
   const register = find("register");
   const existing = template && catalog[template.project];
   register.textContent = existing ? "Обновить список швов" : "Добавить в общий список";
@@ -312,7 +368,7 @@ function update() {
     const record = records[id];
     const pending = state.pending.some(change => change.weld === id);
     badge.className = pending ? "badge pending" : record ? "badge done" : "badge";
-    badge.textContent = pending ? "На устройстве · в очереди" : record ? "Сохранено в тестовом журнале" : "Пусто";
+    badge.textContent = pending ? "Локально · ожидает синхр." : record ? "Подтверждено тестовым API" : "Пусто";
     values.textContent = record ? [record.stamp, record.date.split("-").reverse().join(".")].join(" · ") : "";
   }
 }
@@ -347,6 +403,7 @@ find("edit").onclick = () => {
 find("cancel").onclick = () => editor.close();
 form.onsubmit = event => {
   event.preventDefault();
+  if (!editor.open || !editing.length) return;
   if (!project || archived.has(project)) {
     find("form-error").textContent = "Журнал в архиве. Верните его в работу для изменения.";
     return;
@@ -376,9 +433,10 @@ form.onsubmit = event => {
   }
   load();
   const saved = [...editing];
+  editing = [];
   for (const id of saved) checks.get(id).checked = false;
   editor.close();
-  find("feedback").textContent = "Сохранено на этом устройстве: " + saved.join(", ") + ".";
+  setNotice("feedback", "Сохранено на этом устройстве: " + saved.join(", ") + ".", "success");
   update();
   stopWeldReturn();
   // Under the "empty" filter a saved row must disappear; move to the
@@ -401,8 +459,9 @@ find("template").onchange = async event => {
   const status = find("template-status");
   template = null;
   update();
-  status.textContent = "";
+  setNotice("template-status", "");
   if (!file) return;
+  setNotice("template-status", "Проверка Excel…", "warning");
   try {
     const parsed = await inspectWorkbook(file);
     if (!/^99\d{3}-\d{2}$/.test(parsed.project)) throw new Error("STAGING: только тестовые проекты 99000–99999. Не загружайте производственные документы.");
@@ -421,45 +480,45 @@ find("template").onchange = async event => {
       showJournal(parsed.project);
       showCatalog();
     }
-    status.textContent = parsed.project + " · " + parsed.welds.length + " швов";
+    setNotice("template-status", parsed.project + " · " + parsed.welds.length + " швов", "success");
     if (parsed.previous) {
       status.textContent += " · Новых швов — " + parsed.added.length + ". " + parsed.added.join(", ");
-      if (!revisionSupported) status.textContent += " Синхронизируйте журнал с обновлённым Apps Script v0.5.3.";
+      if (!revisionSupported) status.textContent += " Повторите синхронизацию журнала.";
     }
   } catch (error) {
-    if (find("template").files[0] === file) status.textContent = error.message;
+    if (find("template").files[0] === file) setNotice("template-status", error.message + " Выберите корректный тестовый Excel.", "error");
   }
   update();
 };
 
 find("register").onclick = async () => {
   const selectedTemplate = template;
-  const status = find("template-status");
   if (!config || !selectedTemplate) return;
   const previous = selectedTemplate.previous;
   if (find("register").disabled) return;
   if (previous && !confirm(selectedTemplate.project + " · Обновить строки и добавить пустых швов — " +
       selectedTemplate.added.length + "? Клейма и даты берутся из приложения.")) return;
   moving = true;
+  setNotice("template-status", "Сохранение журнала…", "warning");
   update();
   try {
     const result = await requestJournal(config, selectedTemplate.project, [], selectedTemplate.welds, undefined, previous);
     const id = selectedTemplate.project;
     if (previous && !result.journals?.some(item => item.project === id && sameWelds(item.welds, selectedTemplate.welds))) {
-      throw new Error("Сервер не подтвердил обновление.");
+      throw new Error("Тестовый API не подтвердил обновление.");
     }
     localStorage.setItem(stateKey(id), JSON.stringify({...stored(id), records: result.records}));
     saveCatalog(result);
-    if (!catalog[selectedTemplate.project]) throw new Error("Обновите развёртывание Apps Script.");
+    if (!catalog[selectedTemplate.project]) throw new Error("Тестовый API не подтвердил добавление журнала.");
     showCatalog();
     if (template === selectedTemplate) {
       archiveView = false;
       showJournal(selectedTemplate.project);
       showCatalog();
-      status.textContent = selectedTemplate.project + (previous ? " обновлён." : " добавлен в общий список.");
+      setNotice("template-status", selectedTemplate.project + (previous ? " обновлён." : " добавлен в общий список."), "success");
     }
   } catch (error) {
-    status.textContent = error.message;
+    if (template === selectedTemplate) setNotice("template-status", "Не удалось сохранить журнал. " + error.message + " Повторите после проверки связи.", "error");
   } finally {
     moving = false;
     synchronize();
@@ -479,9 +538,9 @@ find("export").onclick = async () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    find("feedback").textContent = "Файл Excel передан на скачивание.";
+    setNotice("feedback", "Файл Excel передан на скачивание.", "success");
   } catch (error) {
-    find("feedback").textContent = "Не удалось подготовить Excel. " + error.message;
+    setNotice("feedback", "Не удалось подготовить Excel. " + error.message + " Выберите файл заново и повторите выгрузку.", "error");
   }
 };
 
@@ -548,44 +607,56 @@ function stored(id) {
 }
 
 async function synchronize() {
-  const status = find("sync-status");
   if (syncing || moving) {
     repeatSync = true;
     return;
   }
   if (!config || !navigator.onLine || !load()) {
-    status.textContent = !config ? "Синхронизация не настроена." :
-      "Синхронизация ожидает подключения. В очереди журнала: " + state.pending.length;
+    update();
     return;
   }
   syncing = true;
+  syncError = "";
   const active = project ?? LEGACY;
   update();
+  let processing = active;
   try {
     const connection = config;
     const queued = Object.keys(catalog).filter(id => id !== active && stored(id).pending.length);
-    status.textContent = "Синхронизация…";
     for (const id of [active, ...queued]) {
+      if (!navigator.onLine) break;
+      processing = id;
       const batch = stored(id).pending.slice(0, 200);
       const result = await requestJournal(connection, id, batch);
       if (config !== connection) return;
+      // Only clear the submitted queue when the test API confirms the latest
+      // value for each submitted weld. A malformed response must leave it intact.
+      const confirmed = result?.records;
+      const expected = new Map(batch.map(change => [change.weld, change]));
+      if (!confirmed || typeof confirmed !== "object" || Array.isArray(confirmed) ||
+          [...expected].some(([weld, change]) =>
+            confirmed[weld]?.stamp !== change.stamp || confirmed[weld]?.date !== change.date)) {
+        throw new Error("Тестовый API не подтвердил все отправленные записи.");
+      }
       const acknowledged = new Set(batch.map(item => item.operation));
       const remaining = stored(id).pending.filter(item => !acknowledged.has(item.operation));
       localStorage.setItem(stateKey(id), JSON.stringify({records: result.records, pending: remaining}));
+      verifiedAt.set(id, new Date());
       saveCatalog(result);
+      if (project === id) { load(); update(); }
       repeatSync ||= remaining.length > 0;
     }
     load();
     update();
-    status.textContent = "Тестовая синхронизация (на устройстве) в " + new Date().toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
   } catch (error) {
-    status.textContent = "Синхронизация не завершена. " + error.message;
+    syncError = processing + ": " + (error?.message || String(error));
+    load();
   } finally {
     syncing = false;
     update();
     if (repeatSync) {
       repeatSync = false;
-      synchronize();
+      if (navigator.onLine && !syncError) synchronize();
     }
   }
 }
@@ -597,18 +668,18 @@ find("archive-action").onclick = async () => {
   if (!window.confirm(target ? "Перенести " + id + " в общий архив?" : "Вернуть " + id + " в работу?")) return;
   const status = find("archive-status");
   status.hidden = false;
-  status.textContent = "Сохранение…";
+  setNotice("archive-status", "Сохранение…", "warning");
   moving = true;
   update();
   try {
     const result = await requestJournal(config, id, [], undefined, target);
     if (!Array.isArray(result.archived) || result.archived.includes(id) !== target) {
-      throw new Error("Сервер не подтвердил изменение архива.");
+      throw new Error("Тестовый API не подтвердил изменение архива.");
     }
     saveCatalog(result);
-    status.textContent = target ? id + " перенесён в архив." : id + " возвращён в работу.";
+    setNotice("archive-status", target ? id + " перенесён в архив." : id + " возвращён в работу.", "success");
   } catch (error) {
-    status.textContent = error.message;
+    setNotice("archive-status", "Не удалось изменить архив. " + error.message + " Повторите после проверки связи.", "error");
   } finally {
     moving = false;
     update();
