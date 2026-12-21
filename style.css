@@ -103,7 +103,7 @@ form label { display: block; margin: .85rem 0; font-weight: 550 }
 .map-toolbar { flex-wrap: wrap; justify-content: flex-start; gap: .4rem }
 .map-toolbar button { min-width: 46px }
 #map-download { font-weight: 600 }
-#map-pages { min-height: 0; flex: 1; background: var(--bg); overflow: auto }
+#map-pages { min-height: 0; flex: 1; background: var(--bg); overflow: auto; touch-action: none; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; user-select: none }
 #map-pages canvas { display: block; margin: 0 auto .65rem; background: white }
 @media (max-width: 600px) {
   main { padding: .85rem }

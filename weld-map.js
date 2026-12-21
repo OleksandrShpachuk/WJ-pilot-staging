@@ -366,38 +366,215 @@
     });
   };
 
-  function renderPages(pdf) {
-    const scale = zoom;
-    renderQueue = renderQueue.catch(() => {}).then(async () => {
-      if (currentPdf !== pdf || !viewer.open || scale !== zoom) return;
-      pages.replaceChildren();
-      for (let index = 1; index <= pdf.numPages; index++) {
-        const page = await pdf.getPage(index);
-        if (currentPdf !== pdf || !viewer.open || scale !== zoom) return;
-        const original = page.getViewport({scale: 1});
-        const displayScale = Math.max(100, pages.clientWidth - 8) / original.width * scale;
-        const density = Math.min(window.devicePixelRatio || 1, 2);
-        const rasterScale = Math.min(displayScale * density, Math.sqrt(10000000 / (original.width * original.height)));
-        const viewport = page.getViewport({scale: rasterScale});
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        canvas.style.width = Math.round(original.width * displayScale) + "px";
-        pages.append(canvas);
-        await page.render({canvas, viewport}).promise;
-      }
-      if (currentPdf === pdf && scale === zoom) renderStatus.textContent = "";
-    }).catch(error => {
-      console.error("Weld map rendering", error);
-      if (currentPdf === pdf && viewer.open) setNotice("map-render-status", "Ошибка отображения: " + (error?.message || String(error)) + ". Можно скачать PDF или закрыть и открыть карту снова.", "error");
-    });
+  // Keep the existing raster visible while changing its display size. A new
+  // raster is rendered in the background only when a gesture has finished.
+  const minZoom = 1, maxZoom = 8;
+  const plus = find("map-plus"), minus = find("map-minus");
+  const pointers = new Map();
+  let sheets = [], renderEpoch = 0, renderTimer, activeRender;
+  let tapCandidate = null, lastTap = null;
+
+  function updateZoomButtons() {
+    plus.disabled = !sheets.length || zoom >= maxZoom;
+    minus.disabled = !sheets.length || zoom <= minZoom;
   }
+
+  function layoutPages() {
+    const width = Math.max(100, pages.clientWidth - 8) * zoom;
+    for (const sheet of sheets) {
+      sheet.width = Math.round(width);
+      sheet.height = Math.round(width * sheet.original.height / sheet.original.width);
+      sheet.canvas.style.width = sheet.width + "px";
+      sheet.canvas.style.height = sheet.height + "px";
+    }
+    updateZoomButtons();
+  }
+
+  function stopRaster() {
+    clearTimeout(renderTimer);
+    renderEpoch++;
+    activeRender?.cancel();
+  }
+
+  function scheduleRaster(delay = 120) {
+    stopRaster();
+    const pdf = currentPdf, epoch = renderEpoch;
+    if (!pdf || !sheets.length) return;
+    renderTimer = setTimeout(() => {
+      renderQueue = renderQueue.catch(() => {}).then(async () => {
+        const valid = () => currentPdf === pdf && viewer.open && epoch === renderEpoch;
+        if (!valid()) return;
+        // Render the visible pages first, keeping a bounded total raster budget
+        // for longer multipage drawings. Replacements never change layout.
+        const area = pages.getBoundingClientRect();
+        const distance = sheet => {
+          const r = sheet.canvas.getBoundingClientRect();
+          return Math.max(0, area.top - r.bottom, r.top - area.bottom);
+        };
+        const ordered = [...sheets].sort((a,b) => distance(a) - distance(b));
+        const budget = Math.min(10000000, 24000000 / ordered.length);
+        for (const sheet of ordered) {
+          if (!valid()) return;
+          const density = Math.min(window.devicePixelRatio || 1, 2);
+          const rasterScale = Math.min(sheet.width / sheet.original.width * density,
+            Math.sqrt(budget / (sheet.original.width * sheet.original.height)));
+          const viewport = sheet.page.getViewport({scale: rasterScale});
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.ceil(viewport.width));
+          canvas.height = Math.max(1, Math.ceil(viewport.height));
+          if (sheet.ready && sheet.canvas.width === canvas.width && sheet.canvas.height === canvas.height) continue;
+          canvas.style.width = sheet.width + "px";
+          canvas.style.height = sheet.height + "px";
+          const task = sheet.page.render({canvas, viewport});
+          activeRender = task;
+          try {
+            await task.promise;
+            if (!valid()) return;
+            const old = sheet.canvas;
+            old.replaceWith(canvas);
+            sheet.canvas = canvas;
+            sheet.ready = true;
+            old.width = old.height = 0;
+          } finally {
+            if (activeRender === task) activeRender = null;
+          }
+        }
+        if (valid()) renderStatus.textContent = "";
+      }).catch(error => {
+        if (error?.name === "RenderingCancelledException" || currentPdf !== pdf || epoch !== renderEpoch || !viewer.open) return;
+        console.error("Weld map rendering", error);
+        setNotice("map-render-status", "Ошибка отображения: " + (error?.message || String(error)) + ". Можно скачать PDF или закрыть и открыть карту снова.", "error");
+      });
+    }, delay);
+  }
+
+  async function preparePages(pdf) {
+    const prepared = [];
+    for (let index = 1; index <= pdf.numPages; index++) {
+      const page = await pdf.getPage(index);
+      if (currentPdf !== pdf || !viewer.open) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      prepared.push({page, original: page.getViewport({scale: 1}), canvas, ready: false});
+    }
+    if (currentPdf !== pdf || !viewer.open) return;
+    sheets = prepared;
+    pages.replaceChildren(...sheets.map(sheet => sheet.canvas));
+    layoutPages();
+    scheduleRaster(0);
+  }
+
+  function center() {
+    const rect = pages.getBoundingClientRect();
+    return {x: rect.left + pages.clientWidth / 2, y: rect.top + pages.clientHeight / 2};
+  }
+
+  function anchorAt(point) {
+    let nearest, best = Infinity;
+    for (const sheet of sheets) {
+      const r = sheet.canvas.getBoundingClientRect();
+      const distance = Math.max(0, r.top - point.y, point.y - r.bottom);
+      if (distance < best) {
+        best = distance;
+        nearest = {sheet, x: (point.x - r.left) / r.width, y: (point.y - r.top) / r.height};
+      }
+    }
+    return nearest;
+  }
+
+  function restoreAnchor(anchor, point) {
+    if (!anchor) return;
+    const r = anchor.sheet.canvas.getBoundingClientRect();
+    pages.scrollLeft += r.left + r.width * anchor.x - point.x;
+    pages.scrollTop += r.top + r.height * anchor.y - point.y;
+  }
+
+  function zoomAt(value, from, to = from) {
+    if (!sheets.length || !Number.isFinite(value)) return;
+    const next = Math.min(maxZoom, Math.max(minZoom, value));
+    const anchor = anchorAt(from);
+    if (next !== zoom) {
+      stopRaster();
+      zoom = next;
+      layoutPages();
+    }
+    restoreAnchor(anchor, to);
+  }
+
+  function pair() {
+    const [a,b] = pointers.values();
+    return a && b ? {x: (a.x+b.x)/2, y: (a.y+b.y)/2, distance: Math.hypot(a.x-b.x,a.y-b.y)} : null;
+  }
+
+  pages.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || !sheets.length) return;
+    const point = {x:event.clientX, y:event.clientY};
+    pointers.set(event.pointerId, point);
+    pages.setPointerCapture(event.pointerId);
+    if (pointers.size === 1) {
+      tapCandidate = {...point, time: performance.now()};
+    } else {
+      tapCandidate = lastTap = null;
+      stopRaster();
+    }
+  });
+
+  pages.addEventListener("pointermove", event => {
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    const before = pair();
+    const point = {x:event.clientX,y:event.clientY};
+    pointers.set(event.pointerId, point);
+    if (tapCandidate && Math.hypot(point.x-tapCandidate.x, point.y-tapCandidate.y) > 10) {
+      tapCandidate = lastTap = null;
+    }
+    const after = pair();
+    if (before && after && before.distance > 0) {
+      zoomAt(zoom * after.distance / before.distance, before, after);
+    } else if (pointers.size === 1 && !tapCandidate) {
+      pages.scrollLeft += previous.x - point.x;
+      pages.scrollTop += previous.y - point.y;
+    }
+  });
+
+  function endPointer(event, cancelled = false) {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    if (cancelled) tapCandidate = lastTap = null;
+    if (!pointers.size) {
+      const now = performance.now();
+      if (tapCandidate && now - tapCandidate.time < 300) {
+        const point = {x:event.clientX, y:event.clientY};
+        if (lastTap && now - lastTap.time < 330 && Math.hypot(point.x-lastTap.x,point.y-lastTap.y) < 28) {
+          zoomAt(zoom > minZoom ? minZoom : 2.5, point);
+          lastTap = null;
+        } else lastTap = {...point, time: now};
+      }
+      tapCandidate = null;
+      scheduleRaster();
+    }
+  }
+  pages.addEventListener("pointerup", endPointer);
+  pages.addEventListener("pointercancel", event => endPointer(event, true));
+  pages.addEventListener("lostpointercapture", event => endPointer(event, true));
+
+  window.addEventListener("resize", () => {
+    if (!viewer.open || !sheets.length) return;
+    const point = center(), anchor = anchorAt(point);
+    stopRaster();
+    layoutPages();
+    restoreAnchor(anchor, center());
+    scheduleRaster();
+  });
 
   async function openMap(saved) {
     if (!saved?.file || viewer.open) return;
     openedMap = saved;
     zoom = 1;
+    sheets = [];
+    updateZoomButtons();
     pages.replaceChildren();
+    pages.scrollLeft = pages.scrollTop = 0;
     setNotice("map-render-status", "Открытие карты…", "warning");
     objectUrl = URL.createObjectURL(saved.file);
     const openedUrl = objectUrl;
@@ -421,7 +598,7 @@
         return;
       }
       currentPdf = pdf;
-      renderPages(pdf);
+      await preparePages(pdf);
     } catch (error) {
       console.error("Weld map PDF", stage, error);
       if (viewer.open && objectUrl === openedUrl) {
@@ -430,8 +607,8 @@
     }
   }
 
-  find("map-plus").onclick = () => { if (currentPdf && zoom < 8) { zoom *= 1.4; renderPages(currentPdf); } };
-  find("map-minus").onclick = () => { if (currentPdf && zoom > 1) { zoom = Math.max(1, zoom / 1.4); renderPages(currentPdf); } };
+  plus.onclick = () => { zoomAt(zoom * 1.4, center()); scheduleRaster(); };
+  minus.onclick = () => { zoomAt(zoom / 1.4, center()); scheduleRaster(); };
   find("map-close").onclick = () => viewer.close();
   viewer.addEventListener("close", () => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -440,6 +617,12 @@
     find("map-revision-warning").hidden = true;
     const pdf = currentPdf;
     currentPdf = null;
+    stopRaster();
+    pointers.clear();
+    tapCandidate = lastTap = null;
+    for (const sheet of sheets) sheet.canvas.width = sheet.canvas.height = 0;
+    sheets = [];
+    updateZoomButtons();
     renderQueue.finally(() => pdf?.destroy()).catch(() => {});
     pages.replaceChildren();
   });
