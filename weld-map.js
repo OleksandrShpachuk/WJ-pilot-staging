@@ -150,9 +150,16 @@
               }
               if (confirm("Заменить «" + saved.name + "» на «" + file.name + "»?")) {
                 changeMaps(async (connection, id) => {
-                  await uploadMap(connection, id, file, {
+                  const replacement = await uploadMap(connection, id, file, {
                     mapAction: "replace", mapId: saved.id, expectedRevision: saved.revision
                   });
+                  // The API already confirmed a new revision. Record that fact
+                  // before downloading it, even if connectivity drops right now.
+                  try {
+                    await markReplacement(connection, id, saved.id, replacement);
+                  } catch {
+                    return {message: "Замена подтверждена тестовым API, но отметку новой ревизии не удалось сохранить локально. Проверьте ревизии перед использованием.", tone: "warning"};
+                  }
                   return {message: "Замена подтверждена тестовым API. Проверьте статус загрузки новой ревизии.", tone: "success"};
                 });
               }
@@ -271,6 +278,16 @@
     }
   }
 
+  async function markReplacement(connection, id, mapId, replacement) {
+    const key = JSON.stringify([connection.url, id]);
+    const cached = await cacheMap(key);
+    const entries = Array.isArray(cached) ? cached : cached ? [cached] : [];
+    const marked = entries.map(item => item.id === mapId && item.revision !== replacement.revision
+      ? {...item, expectedRevision: replacement.revision, expectedName: replacement.name} : item);
+    if (selectedKey === key) { current = marked; showMaps(); }
+    await cacheMap(key, marked);
+  }
+
   async function changeMaps(action) {
     const id = project;
     const connection = config;
@@ -323,7 +340,8 @@
       reader.readAsDataURL(file);
     });
     const {map} = await mapRequest(connection, id, {...action, name: file.name, data});
-    if (!map?.id) throw new Error("Тестовый API не подтвердил загрузку.");
+    if (!map?.id || !map.revision || !map.name) throw new Error("Тестовый API не подтвердил загрузку.");
+    return map;
   }
 
   fileInput.onchange = () => showMaps();
