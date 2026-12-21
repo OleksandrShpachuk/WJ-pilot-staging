@@ -19,7 +19,7 @@
 <main>
 <section class="intro">
 <div class="brand"><span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21h15V3H6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h14M3 18q0 3 3 3M8 7h8M8 11h5"/></svg> WJ APP</span><span id="connection" role="status"></span></div>
-<div class="staging-banner"><strong>STAGING · v0.6.0 · UI-2</strong><span>Только вымышленные данные. Синхронизация на этом устройстве.</span></div>
+<div class="staging-banner"><strong>STAGING · v0.6.0 · UI-3</strong><span>Только вымышленные данные. Синхронизация на этом устройстве.</span></div>
 <h1>Сварочные журналы</h1>
 <div class="journal-views" aria-label="Список журналов">
 <button type="button" class="secondary" id="active-view" aria-pressed="true">Активные</button>
@@ -27,13 +27,12 @@
 </div>
 <p id="empty-view" role="status" hidden></p>
 <div class="project">
-<label for="journal">Проект и дробь</label>
+<div class="project-head"><label for="journal">Проект и дробь</label><button type="button" id="archive-action" class="quiet" hidden>В архив</button></div>
 <select id="journal"></select>
 <div class="progress"><span id="count"></span><strong id="percent"></strong><progress id="progress" aria-labelledby="count" max="12"></progress></div>
 <div class="sync-line"><p id="sync-status" role="status"></p>
 <button title="Синхронизировать" id="sync-now" type="button" class="quiet" aria-label="Синхронизировать"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></svg></button>
 </div>
-<button type="button" id="archive-action" class="quiet" hidden>В архив</button>
 <p id="archive-status" role="status" hidden></p>
 </div>
 <details id="map-panel" hidden aria-label="Карта швов">
@@ -47,6 +46,7 @@
 <button type="button" id="map-upload" disabled>Прикрепить</button>
 </details>
 </details>
+<div class="utility-panels">
 <details id="excel-panel">
 <summary><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h10l5 5v15H5zM14 2v6h6M9 12l6 6m0-6-6 6"/></svg>Журнал Excel</summary>
 <label>Добавить, обновить или выбрать для выгрузки (.xlsx)<input type="file" id="template" accept=".xlsx"></label>
@@ -58,10 +58,27 @@
 <p class="hint">Тестовый API работает локально. Рабочие ключи и адрес сервера не принимаются.</p>
 <p id="offline" role="status">Подготовка работы без связи…</p>
 </details>
+</div>
 </section>
-<section aria-labelledby="weld-title">
-<div class="section-title"><h2 id="weld-title">Швы</h2><button type="button" class="quiet" id="all">Выбрать все</button></div>
-<p class="hint">Отметьте швы с одинаковыми данными для группового ввода.</p>
+<section class="weld-section" aria-labelledby="weld-title">
+<div class="section-title"><h2 id="weld-title">Швы</h2><span id="visible-count" role="status"></span></div>
+<div class="weld-tools">
+<label for="weld-search">Поиск по номеру шва</label>
+<div class="search-line">
+<input id="weld-search" type="search" placeholder="Например, W01" autocomplete="off" spellcheck="false">
+<button id="clear-search" type="button" class="secondary" aria-label="Очистить поиск" disabled>×</button>
+</div>
+<div class="weld-filters" role="group" aria-label="Фильтр швов">
+<button type="button" class="secondary" data-filter="all" aria-pressed="true">Все</button>
+<button type="button" class="secondary" data-filter="empty" aria-pressed="false">Пустые</button>
+<button type="button" class="secondary" data-filter="filled" aria-pressed="false">Заполненные</button>
+</div>
+<div class="weld-select-actions">
+<button type="button" class="quiet" id="all">Выбрать все</button>
+<button type="button" class="quiet" id="select-empty">Выбрать пустые</button>
+</div>
+</div>
+<p id="weld-empty" role="status" hidden></p>
 <div id="welds"></div>
 </section>
 <div class="actions">
@@ -70,7 +87,7 @@
 <p id="feedback" role="status"></p>
 </div>
 </main>
-<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.6.0 · STAGING</footer>
+<footer class="app-credit">Разработано Oleksandr Shpachuk · v0.6.0 · UI-3 · STAGING</footer>
 <dialog id="map-viewer" aria-labelledby="map-name">
 <h2 id="map-name">Карта швов</h2>
 <header class="map-toolbar">

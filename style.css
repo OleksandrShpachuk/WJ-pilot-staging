@@ -126,3 +126,43 @@ form label { display: block; margin: .85rem 0; font-weight: 550 }
 .staging-banner { background:#442d14; color:#ffdd9b; border:1px solid #c88d36; border-radius:12px; padding:10px 12px; margin:10px 0 16px; display:grid; gap:4px; }
 .staging-banner strong { font-size:13px; letter-spacing:.08em; }
 .staging-banner span {font-size:12px;line-height:1.4;}
+
+/* UI-3: compact journal header, search and scoped selection. */
+.intro h1 { margin: .55rem 0 .65rem; font-size: clamp(1.3rem, 5.5vw, 1.68rem) }
+.staging-banner { margin: .55rem 0; padding: .45rem .65rem; gap: .15rem }
+.journal-views { margin-bottom: .5rem; padding: 3px }
+.project { padding: .55rem .75rem .25rem }
+.project-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
+.project-head #archive-action { margin: -.25rem 0; flex: none }
+.project #journal { margin-top: .2rem }
+.progress { margin: .45rem 0 0; gap: .25rem }
+.sync-line { gap: .4rem }
+.sync-line p { margin: .2rem 0 }
+.intro > details, .utility-panels > details { margin-top: .4rem; padding-inline: .7rem }
+.intro summary { min-height: 46px }
+.utility-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .4rem; align-items: start }
+.utility-panels > details[open] { grid-column: 1/-1 }
+.utility-panels:has(> details[open]) { grid-template-columns: 1fr }
+.utility-panels summary { font-size: .85rem; gap: .35rem; overflow-wrap: normal }
+.utility-panels summary svg { width: 18px; height: 18px }
+.utility-panels summary::after { margin-right: .1rem }
+.section-title { margin-top: .75rem; min-height: 28px }
+#visible-count { color: var(--muted); font-size: .82rem; text-align: right; font-variant-numeric: tabular-nums }
+.weld-tools { margin: .35rem 0 .45rem }
+.weld-tools > label { color: var(--muted); font-size: .875rem }
+.search-line { display: grid; grid-template-columns: minmax(0,1fr) 46px; gap: .4rem; margin-top: .2rem }
+.search-line input { margin-top: 0; font-size: 1rem }
+.search-line input::-webkit-search-cancel-button { display: none }
+#clear-search { font-size: 1.3rem; padding: .2rem }
+.weld-filters { display: grid; grid-template-columns: .75fr 1fr 1.5fr; gap: .3rem; margin-top: .4rem }
+.weld-filters button { padding: .4rem .2rem; font-size: .85rem; min-height: 44px }
+.weld-filters [aria-pressed=true] { border-color: var(--mint); background: #163d44; color: var(--mint) }
+.weld-select-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .35rem; margin-top: .15rem }
+.weld-select-actions button { min-height: 44px; font-size: .85rem; text-align: left; padding: .35rem .2rem }
+#weld-empty { padding: .85rem; border: 1px solid var(--line); border-radius: 11px }
+.weld-section { min-width: 0 }
+@media (max-width: 370px) {
+  .utility-panels { grid-template-columns: 1fr }
+  .weld-filters button { font-size: .8rem }
+}
+@media (min-width: 940px) { .weld-section .section-title { margin-top: 0 } }

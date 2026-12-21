@@ -100,6 +100,65 @@ load();
 // STAGING: never reads a production connection or credentials.
 
 const rows = new Map();
+const searchInput = find("weld-search");
+const filterButtons = [...document.querySelectorAll("[data-filter]")];
+let weldFilter = "all";
+let visibleIds = [];
+
+function setWeldFilter(next) {
+  weldFilter = next;
+  for (const button of filterButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.filter === next));
+  }
+}
+
+function matchesSearch(id) {
+  return String(id).toLocaleLowerCase().includes(searchInput.value.trim().toLocaleLowerCase());
+}
+
+function applyWeldFilter() {
+  visibleIds = [];
+  for (const [id, {row}] of rows) {
+    const filled = Boolean(records[id]); // Includes unsynchronized local records.
+    const visible = matchesSearch(id) &&
+      (weldFilter === "all" || (weldFilter === "filled" ? filled : !filled));
+    row.hidden = !visible;
+    // Never submit a hidden weld as part of a bulk edit.
+    if (visible) visibleIds.push(id);
+    else checks.get(id).checked = false;
+  }
+  const count = find("visible-count");
+  const countText = "Показано " + visibleIds.length + " из " + welds.length;
+  if (count.textContent !== countText) count.textContent = countText;
+  const empty = find("weld-empty");
+  empty.hidden = visibleIds.length !== 0;
+  const emptyText = !project ? "Выберите журнал." : !welds.length ? "В журнале нет швов." :
+    searchInput.value.trim() ? "Нет совпадений. Измените поиск или фильтр." :
+    weldFilter === "empty" ? "Все швы заполнены." : weldFilter === "filled" ?
+      "Заполненных швов пока нет." : "В журнале нет швов.";
+  if (empty.textContent !== emptyText) empty.textContent = emptyText;
+  searchInput.disabled = !project || !welds.length;
+  find("clear-search").disabled = searchInput.disabled || !searchInput.value;
+  for (const button of filterButtons) button.disabled = searchInput.disabled;
+}
+
+searchInput.addEventListener("input", update);
+find("clear-search").onclick = () => {
+  searchInput.value = "";
+  update();
+  searchInput.focus();
+};
+for (const button of filterButtons) button.onclick = () => {
+  setWeldFilter(button.dataset.filter);
+  update();
+};
+find("select-empty").onclick = () => {
+  if (find("select-empty").disabled) return;
+  setWeldFilter("empty");
+  update();
+  for (const id of visibleIds) checks.get(id).checked = true;
+  update();
+};
 let markedSaved = null;
 let returnTarget = null;
 let pendingReturnTimer = 0;
@@ -158,7 +217,11 @@ function showCatalog() {
 }
 
 function showJournal(id) {
-  if (editor.open && id !== project) editor.close();
+  if (id !== project) {
+    if (editor.open) editor.close();
+    searchInput.value = "";
+    setWeldFilter("all");
+  }
   project = id;
   welds = catalog[id] ?? [];
   records = {};
@@ -190,7 +253,7 @@ function showJournal(id) {
     row.append(checkbox, detail, badge);
     list.append(row);
     checks.set(id, checkbox);
-    rows.set(id, {badge, values});
+    rows.set(id, {row, badge, values});
   }
   update();
   window.dispatchEvent(new Event("weld-map-context"));
@@ -217,6 +280,7 @@ function selected() {
 }
 
 function update() {
+  applyWeldFilter();
   const selection = selected().length;
   const done = welds.filter(({id}) => records[id]).length;
   find("count").textContent = "Заполнено " + done + " из " + welds.length;
@@ -229,7 +293,9 @@ function update() {
   move.textContent = isArchived ? "Вернуть в работу" : "В архив";
   move.disabled = syncing || moving || !config || !navigator.onLine || state.pending.length > 0;
   find("edit").disabled = selection === 0 || !project || isArchived;
-  find("all").disabled = !project || isArchived;
+  find("all").disabled = !project || isArchived || !visibleIds.length;
+  find("select-empty").disabled = !project || isArchived ||
+    !welds.some(({id}) => !records[id] && matchesSearch(id));
   for (const checkbox of checks.values()) checkbox.disabled = isArchived;
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
@@ -240,7 +306,8 @@ function update() {
   register.disabled = !template || !config || !navigator.onLine || syncing || moving ||
     (existing && (matches || template.project !== project || isArchived || state.pending.length ||
       !revisionSupported || !template.previous || !sameWelds(existing, template.previous)));
-  find("all").textContent = selection === welds.length ? "Снять выбор" : "Выбрать все";
+  find("all").textContent = visibleIds.length && selection === visibleIds.length ?
+    "Снять выбор" : visibleIds.length === welds.length ? "Выбрать все" : "Выбрать видимые";
   for (const [id, {badge, values}] of rows) {
     const record = records[id];
     const pending = state.pending.some(change => change.weld === id);
@@ -251,14 +318,17 @@ function update() {
 }
 
 find("all").onclick = () => {
-  const checked = selected().length < welds.length;
-  for (const checkbox of checks.values()) checkbox.checked = checked;
+  if (find("all").disabled) return;
+  const checked = selected().length < visibleIds.length;
+  for (const id of visibleIds) checks.get(id).checked = checked;
   update();
 };
 
 find("edit").onclick = () => {
   if (!project || archived.has(project) || !load()) return;
+  update();
   editing = selected();
+  if (!editing.length) return;
   form.reset();
   clearStampError();
   const existing = editing.length === 1 ? records[editing[0]] : null;
@@ -311,7 +381,18 @@ form.onsubmit = event => {
   find("feedback").textContent = "Сохранено на этом устройстве: " + saved.join(", ") + ".";
   update();
   stopWeldReturn();
-  showSavedWeld(saved[0]);
+  // Under the "empty" filter a saved row must disappear; move to the
+  // next visible row rather than trying to focus a hidden checkbox.
+  if (!rows.get(saved[0])?.row.hidden) showSavedWeld(saved[0]);
+  else {
+    const savedIndex = welds.findIndex(({id}) => id === saved[0]);
+    const next = welds.slice(savedIndex + 1).find(({id}) => visibleIds.includes(id))?.id ?? visibleIds[0];
+    const target = checks.get(next);
+    if (target && !target.disabled) {
+      target.focus({preventScroll: true});
+      target.closest(".weld").scrollIntoView({block: "center", behavior: "instant"});
+    } else filterButtons.find(button => button.dataset.filter === weldFilter)?.focus();
+  }
   synchronize();
 };
 
