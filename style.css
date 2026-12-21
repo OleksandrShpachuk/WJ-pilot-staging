@@ -187,3 +187,105 @@ form label { display: block; margin: .85rem 0; font-weight: 550 }
 #export-hint { grid-column: 1/-1; margin: 0; font-size: .8rem; line-height: 1.35 }
 #map-render-status[data-tone="error"], #feedback[data-tone="error"] { color: #ffaaa7 }
 #map-render-status[data-tone="warning"] { color: var(--amber) }
+
+/* UI-5: visual system. Keep native controls and all interaction paths intact. */
+:root {
+  --surface: #192b3a;
+  --surface-raised: #203647;
+  --field: #112331;
+  --line: #476074;
+  --control-line: #6b8193;
+  --muted: #bdcdd9;
+  --mint: #65e9d1;
+  --radius: 12px;
+}
+body { background: radial-gradient(ellipse 52rem 34rem at 50% 0, #183344, transparent); }
+h1, h2 { line-height: 1.22; text-wrap: balance; }
+.intro h1 { font-weight: 720; letter-spacing: -.025em; }
+.section-title h2 { font-weight: 700; }
+.brand { letter-spacing: .09em; }
+#count, #percent, #visible-count, #journal, .weld small { font-variant-numeric: tabular-nums; }
+#percent { font-weight: 750; }
+#journal { letter-spacing: .015em; }
+.project, details, .weld, dialog { background: var(--surface); border-radius: var(--radius); }
+.project, dialog { background: var(--surface-raised); }
+.project { box-shadow: 0 3px 12px #0002; }
+input, select { background: var(--field); border-color: var(--control-line); }
+input::placeholder { color: #9eb1c1; opacity: 1; }
+input[type=checkbox] { accent-color: #42dbc4; }
+.secondary, #map-download { background: #2a4052; border-color: var(--control-line); }
+button:not(.secondary):not(.quiet) { background: #42dac3; border-color: #65e9d1; }
+button:disabled, button:not(.secondary):not(.quiet):disabled {
+  opacity: 1; background: #233645; border-color: #42586b; color: #8fa4b5;
+}
+button.quiet:disabled { background: transparent; border-color: transparent; color: #8fa4b5; }
+:focus-visible { outline: 3px solid #ffce75; outline-offset: 3px; }
+.journal-views { border: 1px solid #304658; }
+.journal-views [aria-pressed=true] { background: #42dac3; border-color: #65e9d1; }
+.journal-views [aria-pressed=false] { color: var(--muted); }
+.weld-filters [aria-pressed=true] { background: #164345; color: var(--mint); border-color: var(--mint); }
+.weld-filters button { line-height: 1.25; }
+.utility-panels summary { line-height: 1.25; overflow-wrap: anywhere; }
+.sync-line { border-top: 1px solid #476074; margin-top: .55rem; padding-block: .35rem; }
+#sync-status { font-size: .875rem; line-height: 1.35; }
+#sync-detail { color: var(--muted); }
+#sync-now { border: 1px solid #476074; border-radius: 10px; align-self: center; }
+#sync-now:disabled { border-color: #476074; }
+#archive-action { border-radius: 8px; }
+.weld { grid-template-columns: auto minmax(0,1fr) minmax(0, max-content); gap: .65rem; }
+.weld > div { min-width: 0; }
+.weld strong { font-weight: 700; letter-spacing: .01em; }
+.weld small { line-height: 1.4; margin-top: .12rem; }
+.weld .badge { display: flex; align-items: flex-start; gap: .4rem; max-width: 14rem; line-height: 1.35; }
+.weld .badge::before { flex: 0 0 .45rem; height: .45rem; margin: .32em 0 0; }
+.weld:has(:checked) { background: #163d44; border-color: var(--mint); }
+.weld.just-saved { box-shadow: inset 3px 0 var(--mint); }
+#empty-view, #weld-empty {
+  border: 1px dashed #647d90; border-radius: var(--radius);
+  background: #172a39; color: var(--muted); padding: 1rem;
+  text-align: center; line-height: 1.5;
+}
+#weld-empty { min-height: 76px; display: grid; place-items: center; }
+#map-list li {
+  background: var(--field); border: 1px solid var(--line); border-radius: 10px;
+  padding: .5rem; gap: .35rem; align-items: center;
+}
+.map-file-info { flex: 1 1 100%; }
+.map-file-info .map-name { min-height: 46px; }
+.map-revision { padding: .12rem .25rem; }
+#map-list li > .quiet { flex: 1 1 auto; min-height: 44px; }
+#map-status, #template-status, #archive-status { line-height: 1.45; }
+input[type=file]::file-selector-button {
+  background: #2a4052; border: 1px solid var(--control-line);
+  border-radius: 6px; color: #f5f9ff; padding: .4rem .55rem; font: inherit;
+  margin-inline-end: .5rem;
+}
+.actions { z-index: 1; background: #0c1722; border-top-color: #536b7d; }
+.actions button, .form-actions button { line-height: 1.25; }
+#export-hint { color: var(--muted); }
+#form-title { text-wrap: wrap; }
+#editor { border-color: #5a7286; }
+#map-viewer { border-color: #5a7286; }
+footer { color: var(--muted); font-size: .8rem; }
+@media (max-width: 600px) {
+  #editor { border-radius: 22px 22px 0 0; }
+  .weld { grid-template-columns: auto minmax(0,1fr) auto; }
+  /* A filled row needs room for a stamp, date and status on narrow screens. */
+  .weld:has(> .badge.done), .weld:has(> .badge.pending) {
+    grid-template-columns: auto minmax(0,1fr);
+    row-gap: .2rem;
+  }
+  .weld:has(> .badge.done) > input, .weld:has(> .badge.pending) > input { grid-row: 1 / 3; }
+  .weld > .badge.done, .weld > .badge.pending { grid-column: 2; max-width: none; }
+}
+@media (max-width: 370px) {
+  .weld { padding: .65rem; gap: .45rem; }
+  .staging-banner strong { letter-spacing: .035em; }
+  .weld-filters button { overflow-wrap: anywhere; }
+  #archive-action { white-space: normal; flex: 0 1 auto; }
+}
+@media (forced-colors: active) {
+  .weld:has(:checked), .journal-views [aria-pressed=true], .weld-filters [aria-pressed=true] {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+}
