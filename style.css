@@ -380,3 +380,39 @@ footer { color: var(--muted); font-size: .8rem; }
   #progress { opacity: 1; }
   .progress::before, .progress::after { display: none; }
 }
+
+/* UI-6B.1: replace the native rectangular WebKit touch highlight throughout
+   the app. Keep native input behaviour, selection and keyboard focus. */
+:root, *, *::before, *::after {
+  -webkit-tap-highlight-color: transparent;
+}
+input[type=file]::file-selector-button {
+  -webkit-tap-highlight-color: transparent;
+}
+summary { border-radius: 8px; }
+.weld input[type=checkbox] { border-radius: 4px; }
+
+/* Press feedback is painted within the existing rounded border. */
+button:enabled:active, #map-download:active, summary:active {
+  filter: none;
+  box-shadow: inset 0 0 0 2px rgb(169 195 235 / 24%);
+}
+input:not([type=checkbox]):enabled:active, select:enabled:active,
+.weld:has(input:enabled):active {
+  border-color: var(--accent-line);
+}
+input[type=file]:enabled:active::file-selector-button {
+  background: var(--accent-selected);
+}
+
+/* Touch-focused fields also get a visible rounded edge; retain the
+   independent keyboard focus outline and the validation error colour. */
+input:not([type=checkbox]):enabled:focus, select:enabled:focus {
+  border-color: var(--accent-line);
+}
+#stamp[aria-invalid="true"] { border-color: #ffaaa7; }
+@media (prefers-reduced-motion: no-preference) {
+  input:not([type=checkbox]), select {
+    transition: border-color 140ms ease-out;
+  }
+}
