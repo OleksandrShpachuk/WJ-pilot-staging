@@ -465,7 +465,7 @@ find("template").onchange = async event => {
   setNotice("template-status", "Проверка Excel…", "warning");
   try {
     const parsed = await inspectWorkbook(file);
-    if (!/^99\d{3}-\d{2}$/.test(parsed.project)) throw new Error("STAGING: только тестовые проекты 99000–99999. Не загружайте производственные документы.");
+    if (!/^\d{5}-\d+(?:\.\d+)*$/.test(parsed.project)) throw new Error("STAGING: неверный формат номера проекта и дроби.");
     if (find("template").files[0] !== file) return;
     if (catalog[parsed.project] && !sameWelds(catalog[parsed.project], parsed.welds)) {
       parsed.previous = catalog[parsed.project];

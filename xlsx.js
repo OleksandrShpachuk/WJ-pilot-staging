@@ -77,8 +77,8 @@ async function inspectWorkbook(file) {
     if (cell?.getAttribute("t") === "inlineStr") return textOf(cell);
     return value;
   }
-  const project = /^(\d{5})[./-](\d{2})$/.exec(valueAt("C4")?.trim());
-  if (!project) throw new Error("В C4 ожидается номер проекта и дробь, например 99999/02.");
+  const project = /^(\d{5})[./-](\d+(?:\.\d+)*)$/.exec(valueAt("C4")?.trim());
+  if (!project) throw new Error("В C4 ожидается номер проекта и дробь, например 99999/02 или 26084/2.12.");
   const welds = elements(doc, "row").map(item => {
     const row = Number(item.getAttribute("r"));
     return {row, id: valueAt("A" + row)?.trim()};

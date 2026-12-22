@@ -2,7 +2,7 @@
 // This mock API never performs network requests. State is saved in a staging-only
 // IndexedDB transaction so multiple tabs on the same origin share the test data.
 const STAGING_DB = "wj-staging-api-v1";
-const STAGING_PROJECT = /^99\d{3}-\d{2}$/;
+const STAGING_PROJECT = /^\d{5}-\d+(?:\.\d+)*$/;
 let stagingDb;
 function stagingSeed() {
   return {journals:{"99999-01":legacyWelds}, records:{}, archived:[], maps:{}};
