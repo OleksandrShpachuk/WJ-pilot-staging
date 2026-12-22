@@ -14,7 +14,13 @@ function stagingApply(s, p) {
     if (!Array.isArray(p.register) || p.register.some(w=>!w.id) || new Set(p.register.map(w=>w.id)).size!==p.register.length) throw Error("Некорректный тестовый журнал.");
     if (s.journals[id] && s.journals[id].some(w=>!p.register.some(n=>n.id===w.id))) throw Error("В новой ревизии отсутствуют прежние швы.");
     if (p.previous && JSON.stringify(s.journals[id])!==JSON.stringify(p.previous)) throw Error("Тестовая ревизия изменилась.");
-    s.journals[id]=p.register;
+    const old = s.journals[id];
+    const byId = new Map((old ?? []).map(w => [w.id, w]));
+    if (old && !p.previous && !sameWelds(old, p.register)) throw Error("Тестовая ревизия изменилась.");
+    // Keep the new-weld marker across revisions so unfilled new rows export empty.
+    s.journals[id]=p.register.map(({id, row}) => ({
+      id, row, ...(byId.get(id)?.added || (old && !byId.has(id)) ? {added:true} : {})
+    }));
   }
   if (!s.journals[id]) throw Error("Тестовый журнал не найден.");
   if (p.mapAction) {
@@ -76,3 +82,4 @@ async function stagingRequest(payload) {
     tx.onerror=()=>reject(tx.error);
   });
 }
+

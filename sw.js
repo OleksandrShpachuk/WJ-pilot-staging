@@ -1,4 +1,4 @@
-const CACHE = "wj-staging-cache-v0.6.0-rc-1";
+const CACHE = "wj-staging-cache-v0.6.0-rc-2a";
 importScripts("./pdf-assets.js");
 const ROOT = new URL("./", self.location);
 const files = ["./", "index.html", "style.css", "app.js", "staging-api.js", "weld-map.js", "journal.js", "xlsx.js",
@@ -28,3 +28,4 @@ self.addEventListener("fetch", event => {
     cache.match(path.href).then(response => response || fetch(event.request))
   ));
 });
+

@@ -351,11 +351,12 @@ function update() {
   for (const checkbox of checks.values()) checkbox.disabled = isArchived;
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
-  find("export").disabled = done === 0 || !matches || state.pending.length > 0 || loadError;
+  find("export").disabled = done === 0 || !matches || state.pending.length > 0 || loadError || moving || syncing;
   const exportHint = find("export-hint");
   exportHint.textContent = loadError ? "Выгрузка недоступна: ошибка чтения." :
     state.pending.length ? "Выгрузка после синхронизации записей." :
-    project && done && !matches ? "Для выгрузки выберите соответствующий Excel в разделе «Журнал Excel»." : "";
+    project && done && !matches ? "Для выгрузки выберите актуальный Excel в разделе «Журнал Excel»." :
+    matches ? "Источник выгрузки: " + template.sourceName : "";
   exportHint.hidden = !exportHint.textContent;
   const register = find("register");
   const existing = template && catalog[template.project];
@@ -481,7 +482,7 @@ find("template").onchange = async event => {
       showJournal(parsed.project);
       showCatalog();
     }
-    setNotice("template-status", parsed.project + " · " + parsed.welds.length + " швов", "success");
+    setNotice("template-status", parsed.sourceName + " · " + parsed.project + " · " + parsed.welds.length + " швов", "success");
     if (parsed.previous) {
       status.textContent += " · Новых швов — " + parsed.added.length + ". " + parsed.added.join(", ");
       if (!revisionSupported) status.textContent += " Повторите синхронизацию журнала.";
@@ -516,7 +517,7 @@ find("register").onclick = async () => {
       archiveView = false;
       showJournal(selectedTemplate.project);
       showCatalog();
-      setNotice("template-status", selectedTemplate.project + (previous ? " обновлён." : " добавлен в общий список."), "success");
+      setNotice("template-status", selectedTemplate.sourceName + " · " + selectedTemplate.project + (previous ? " обновлён." : " добавлен в общий список."), "success");
     }
   } catch (error) {
     if (template === selectedTemplate) setNotice("template-status", "Не удалось сохранить журнал. " + error.message + " Повторите после проверки связи.", "error");
@@ -528,10 +529,15 @@ find("register").onclick = async () => {
 };
 
 find("export").onclick = async () => {
-  if (!load() || state.pending.length || template?.project !== project ||
+  if (moving || syncing || !load() || state.pending.length || template?.project !== project ||
       !sameWelds(welds, template.welds)) return;
   try {
-    const url = URL.createObjectURL(workbookFor(records, template, welds));
+    // Another tab can register a newer revision while this tab is open.
+    const latest = JSON.parse(localStorage.getItem(catalogKey) || "{}")[project];
+    if (latest && !sameWelds(latest, template.welds)) {
+      throw new Error("На устройстве есть более новая ревизия. Синхронизируйте журнал и выберите актуальный Excel.");
+    }
+    const url = URL.createObjectURL(workbookFor(records, template, latest ?? welds));
     const link = document.createElement("a");
     link.href = url;
     link.download = project + "-WJ-filled.xlsx";
@@ -539,7 +545,7 @@ find("export").onclick = async () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    setNotice("feedback", "Файл Excel передан на скачивание.", "success");
+    setNotice("feedback", "Файл Excel передан на скачивание · источник: " + template.sourceName, "success");
   } catch (error) {
     setNotice("feedback", "Не удалось подготовить Excel. " + error.message + " Выберите файл заново и повторите выгрузку.", "error");
   }
@@ -557,7 +563,16 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("offline", connection);
 window.addEventListener("storage", event => {
-  if (event.key === stateKey(project) || event.key === null) {
+  if (event.key === catalogKey && event.newValue) {
+    try {
+      Object.assign(catalog, JSON.parse(event.newValue));
+      if (project && !sameWelds(welds, catalog[project])) showJournal(project);
+      showCatalog();
+      update();
+    } catch {
+      // Do not change the active view on an invalid cache; retry synchronization.
+    }
+  } else if (event.key === stateKey(project) || event.key === null) {
     load();
     update();
   }
@@ -706,3 +721,4 @@ if (typeof ResizeObserver !== "undefined") {
   });
   headers.forEach(header => measure.observe(header));
 }
+
