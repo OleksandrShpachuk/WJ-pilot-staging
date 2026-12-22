@@ -1,4 +1,4 @@
-const CACHE = "wj-staging-cache-v0.6.0-rc-2a";
+const CACHE = "wj-staging-cache-v0.6.0-rc-2b";
 importScripts("./pdf-assets.js");
 const ROOT = new URL("./", self.location);
 const files = ["./", "index.html", "style.css", "app.js", "staging-api.js", "weld-map.js", "journal.js", "xlsx.js",

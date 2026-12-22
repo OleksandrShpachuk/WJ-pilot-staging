@@ -6,6 +6,7 @@ const LEGACY = "99999-01";
 const stateKey = project => project === LEGACY ? key : "wj-staging:" + project + ":sync-v2";
 const catalogKey = key + ":catalog";
 const archiveKey = key + ":archived";
+const lastJournalKey = key + ":last-journal";
 const journal = find("journal");
 const checks = new Map();
 let project = LEGACY;
@@ -17,9 +18,16 @@ let archiveSupported = false;
 let archiveView = false;
 let moving = false;
 let revisionSupported = false;
+let rememberedJournal = null;
 try {
   Object.assign(catalog, JSON.parse(localStorage.getItem(catalogKey) || "{}"));
   archived = new Set(JSON.parse(localStorage.getItem(archiveKey) || "[]"));
+  const last = localStorage.getItem(lastJournalKey);
+  if (last && Object.hasOwn(catalog, last) && Array.isArray(catalog[last])) {
+    project = last;
+    rememberedJournal = last;
+    archiveView = archived.has(last);
+  }
 } catch {
   // The legacy journal remains available if the cached catalog cannot be read.
 }
@@ -154,6 +162,40 @@ const searchInput = find("weld-search");
 const filterButtons = [...document.querySelectorAll("[data-filter]")];
 let weldFilter = "all";
 let visibleIds = [];
+// Only the explicit "select empty" action temporarily changes the filter.
+let emptySelectionReturn = null;
+
+const weldTop = find("weld-top");
+let weldTopFrame = 0;
+function refreshWeldTop() {
+  weldTopFrame = 0;
+  const listRect = find("welds").getBoundingClientRect();
+  const actionRect = weldTop.parentElement.getBoundingClientRect();
+  // The button belongs to the sticky action bar, not to the document footer.
+  // Show it only after scrolling into a list; never cover a weld card.
+  const show = Boolean(project && visibleIds.length && listRect.top < -48 &&
+      listRect.bottom > 0 && actionRect.bottom > 51);
+  if (weldTop.hidden === show) weldTop.hidden = !show;
+}
+function scheduleWeldTop() {
+  if (!weldTopFrame) weldTopFrame = window.requestAnimationFrame(refreshWeldTop);
+}
+weldTop.onclick = () => {
+  stopWeldReturn();
+  const heading = find("weld-title");
+  heading.focus({preventScroll: true});
+  heading.scrollIntoView({
+    block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+  });
+};
+window.addEventListener("scroll", scheduleWeldTop, {passive: true});
+window.addEventListener("resize", scheduleWeldTop);
+visualViewport?.addEventListener("resize", scheduleWeldTop);
+if (typeof ResizeObserver !== "undefined") {
+  const weldTopObserver = new ResizeObserver(scheduleWeldTop);
+  weldTopObserver.observe(find("welds"));
+  weldTopObserver.observe(weldTop.parentElement);
+}
 
 function setWeldFilter(next) {
   weldFilter = next;
@@ -199,14 +241,17 @@ find("clear-search").onclick = () => {
   searchInput.focus();
 };
 for (const button of filterButtons) button.onclick = () => {
+  emptySelectionReturn = null;
   setWeldFilter(button.dataset.filter);
   update();
 };
 find("select-empty").onclick = () => {
   if (find("select-empty").disabled) return;
+  const previous = emptySelectionReturn ?? weldFilter;
   setWeldFilter("empty");
   update();
   for (const id of visibleIds) checks.get(id).checked = true;
+  emptySelectionReturn = previous;
   update();
 };
 let markedSaved = null;
@@ -272,7 +317,15 @@ function showJournal(id) {
     searchInput.value = "";
     setWeldFilter("all");
   }
+  emptySelectionReturn = null;
   project = id;
+  // Remember only a real open journal; visiting an empty archive does not erase it.
+  if (id && id !== rememberedJournal && Object.hasOwn(catalog, id)) {
+    try {
+      localStorage.setItem(lastJournalKey, id);
+      rememberedJournal = id;
+    } catch { /* A storage preference must never block work with welds. */ }
+  }
   welds = catalog[id] ?? [];
   records = {};
   state = {records: {}, pending: []};
@@ -333,6 +386,7 @@ function update() {
   applyWeldFilter();
   renderSyncStatus();
   const selection = selected().length;
+  if (!selection) emptySelectionReturn = null;
   const done = welds.filter(({id}) => records[id]).length;
   find("count").textContent = "Заполнено " + done + " из " + welds.length;
   find("percent").textContent = welds.length ? Math.round(done * 100 / welds.length) + "%" : "—";
@@ -364,7 +418,7 @@ function update() {
   register.disabled = !template || !config || !navigator.onLine || syncing || moving ||
     (existing && (matches || template.project !== project || isArchived || state.pending.length ||
       !revisionSupported || !template.previous || !sameWelds(existing, template.previous)));
-  find("all").textContent = visibleIds.length && selection === visibleIds.length ?
+  find("all").textContent = selection && (emptySelectionReturn !== null || selection === visibleIds.length) ?
     "Снять выбор" : visibleIds.length === welds.length ? "Выбрать все" : "Выбрать видимые";
   for (const [id, {badge, values}] of rows) {
     const record = records[id];
@@ -373,12 +427,20 @@ function update() {
     badge.textContent = pending ? "Локально · ожидает синхр." : record ? "Подтверждено тестовым API" : "Пусто";
     values.textContent = record ? [record.stamp, record.date.split("-").reverse().join(".")].join(" · ") : "";
   }
+  scheduleWeldTop();
 }
 
 find("all").onclick = () => {
   if (find("all").disabled) return;
-  const checked = selected().length < visibleIds.length;
-  for (const id of visibleIds) checks.get(id).checked = checked;
+  if (emptySelectionReturn !== null) {
+    const previous = emptySelectionReturn;
+    emptySelectionReturn = null;
+    for (const checkbox of checks.values()) checkbox.checked = false;
+    setWeldFilter(previous);
+  } else {
+    const checked = selected().length < visibleIds.length;
+    for (const id of visibleIds) checks.get(id).checked = checked;
+  }
   update();
 };
 
@@ -436,6 +498,8 @@ form.onsubmit = event => {
   load();
   const saved = [...editing];
   editing = [];
+  // A successful save keeps the current filter, so filled rows disappear from "empty".
+  emptySelectionReturn = null;
   for (const id of saved) checks.get(id).checked = false;
   editor.close();
   setNotice("feedback", "Сохранено на этом устройстве: " + saved.join(", ") + ".", "success");
