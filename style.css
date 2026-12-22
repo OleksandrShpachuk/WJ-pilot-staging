@@ -63,8 +63,6 @@ progress::-moz-progress-bar { background: var(--accent); box-shadow: inset 0 0 0
 details { margin-top: .55rem; padding: 0 .9rem }
 summary { justify-content: flex-start; list-style: none; min-height: 51px; font-weight: 620 }
 summary::-webkit-details-marker { display: none }
-summary::after { content: ""; margin-left: auto; margin-right: .25rem; width: .48rem; height: .48rem; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none }
-details[open] > summary::after { transform: rotate(225deg) }
 details[open] { padding-bottom: .9rem }
 summary svg { flex: none; color: var(--accent-text) }
 details details { background: #132331 }
@@ -150,8 +148,6 @@ form label { display: block; margin: .85rem 0; font-weight: 550 }
 .utility-panels > details[open] { grid-column: 1/-1 }
 .utility-panels:has(> details[open]) { grid-template-columns: 1fr }
 .utility-panels summary { font-size: .85rem; gap: .35rem; overflow-wrap: normal }
-.utility-panels summary svg { width: 18px; height: 18px }
-.utility-panels summary::after { margin-right: .1rem }
 .section-title { margin-top: .75rem; min-height: 28px }
 #visible-count { color: var(--muted); font-size: .82rem; text-align: right; font-variant-numeric: tabular-nums }
 .weld-tools { margin: .35rem 0 .45rem }
@@ -159,7 +155,6 @@ form label { display: block; margin: .85rem 0; font-weight: 550 }
 .search-line { display: grid; grid-template-columns: minmax(0,1fr) 46px; gap: .4rem; margin-top: .2rem }
 .search-line input { margin-top: 0; font-size: 1rem }
 .search-line input::-webkit-search-cancel-button { display: none }
-#clear-search { font-size: 1.3rem; padding: .2rem }
 .weld-filters { display: grid; grid-template-columns: .75fr 1fr 1.5fr; gap: .3rem; margin-top: .4rem }
 .weld-filters button { padding: .4rem .2rem; font-size: .85rem; min-height: 44px }
 .weld-filters [aria-pressed=true] { border-color: var(--accent-line); background: var(--accent-selected); color: var(--accent-text) }
@@ -310,7 +305,7 @@ footer { color: var(--muted); font-size: .8rem; }
     transform: scale(.975);
   }
   summary:active { filter: none; color: var(--accent-text); }
-  summary::after { transition: transform 180ms var(--settle); }
+  summary > .disclosure-icon { transition: transform 180ms var(--settle); }
   details { transition: padding-bottom 200ms var(--settle); }
   @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
     details::details-content {
@@ -447,15 +442,52 @@ input[type=file]:enabled:active::file-selector-button { border-color: var(--acce
   summary { transition: background-color 150ms ease-out, color 140ms ease-out; }
 }
 
-/* RC-2B: keep return in the floating action bar, clear of weld cards. */
+/* RC-2C — optical consistency and motion within the existing visual system. */
+.ui-icon { display: block; width: 20px; height: 20px; flex: none; }
+.ui-icon.brand-mark { width: 22px; height: 22px; }
+/* Native date/select affordances are left to the user's platform. */
+#clear-search, #sync-now, #map-minus, #map-plus {
+  display: grid; place-items: center; padding: 0;
+  width: 46px; min-width: 46px; min-height: 46px;
+}
+summary > .disclosure-icon {
+  display: block; width: 16px; height: 16px; flex: none;
+  margin-inline-start: auto; margin-inline-end: .15rem; color: var(--muted);
+  transform: rotate(0deg);
+}
+details[open] > summary > .disclosure-icon { transform: rotate(180deg); }
+#map-download { display: inline-flex; align-items: center; justify-content: center; }
+
 #weld-title { scroll-margin-block-start: .85rem; }
-.actions:has(#weld-top:not([hidden])) {
-  grid-template-columns: repeat(2, minmax(0,1fr)) 48px;
+.action-buttons {
+  grid-column: 1/-1; display: flex; align-items: stretch; gap: .55rem;
+  min-width: 0;
 }
+.action-buttons > #edit, .action-buttons > #export { flex: 1 1 0; min-width: 0; }
 .actions #weld-top {
-  display: grid; place-items: center; grid-column: 3; grid-row: 1;
-  width: 48px; min-height: 51px; padding: 0;
+  display: grid; place-items: center; overflow: hidden;
+  flex: 0 0 0px; min-width: 0; min-height: 51px; padding: 0;
+  margin-inline-start: -.55rem; border-width: 0;
   border-radius: 11px; background: var(--accent); color: var(--on-accent);
-  border-color: var(--accent-line);
+  border-color: var(--accent-line); opacity: 0; visibility: hidden;
+  pointer-events: none;
 }
-body:has(dialog[open]) #weld-top { visibility: hidden; }
+.actions #weld-top[data-visible="true"] {
+  flex-basis: 48px; margin-inline-start: 0; border-width: 1px;
+  opacity: 1; visibility: visible; pointer-events: auto;
+}
+.actions #weld-top:enabled:active {
+  border-color: var(--accent-text); background: #315B91;
+}
+body:has(dialog[open]) #weld-top { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Same inherited settle curve; a continuous width transition in both directions. */
+  .actions #weld-top {
+    transition: flex-basis 200ms var(--settle), margin-inline-start 200ms var(--settle),
+      border-width 200ms var(--settle), opacity 200ms var(--settle),
+      visibility 0s linear 200ms, background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+  .actions #weld-top[data-visible="true"] { transition-delay: 0s; }
+  .actions #weld-top > .ui-icon { transform: translateX(4px); transition: transform 200ms var(--settle); }
+  .actions #weld-top[data-visible="true"] > .ui-icon { transform: translateX(0); }
+}

@@ -170,12 +170,18 @@ let weldTopFrame = 0;
 function refreshWeldTop() {
   weldTopFrame = 0;
   const listRect = find("welds").getBoundingClientRect();
-  const actionRect = weldTop.parentElement.getBoundingClientRect();
-  // The button belongs to the sticky action bar, not to the document footer.
-  // Show it only after scrolling into a list; never cover a weld card.
-  const show = Boolean(project && visibleIds.length && listRect.top < -48 &&
+  const actionRect = weldTop.closest(".actions").getBoundingClientRect();
+  const shown = weldTop.dataset.visible === "true";
+  // A small hysteresis prevents repeated toggles near the scroll boundary.
+  const show = Boolean(project && visibleIds.length && listRect.top < (shown ? -24 : -64) &&
       listRect.bottom > 0 && actionRect.bottom > 51);
-  if (weldTop.hidden === show) weldTop.hidden = !show;
+  if (show !== shown) {
+    // Remove the hidden control from focus/activation immediately. Keep its box
+    // available for the reversible CSS transition, including when fading out.
+    weldTop.disabled = !show;
+    weldTop.setAttribute("aria-hidden", String(!show));
+    weldTop.dataset.visible = String(show);
+  }
 }
 function scheduleWeldTop() {
   if (!weldTopFrame) weldTopFrame = window.requestAnimationFrame(refreshWeldTop);
@@ -194,7 +200,7 @@ visualViewport?.addEventListener("resize", scheduleWeldTop);
 if (typeof ResizeObserver !== "undefined") {
   const weldTopObserver = new ResizeObserver(scheduleWeldTop);
   weldTopObserver.observe(find("welds"));
-  weldTopObserver.observe(weldTop.parentElement);
+  weldTopObserver.observe(weldTop.closest(".actions"));
 }
 
 function setWeldFilter(next) {
@@ -502,7 +508,9 @@ form.onsubmit = event => {
   emptySelectionReturn = null;
   for (const id of saved) checks.get(id).checked = false;
   editor.close();
-  setNotice("feedback", "Сохранено на этом устройстве: " + saved.join(", ") + ".", "success");
+  // A long list of IDs would expand the sticky action bar over the journal.
+  const savedSummary = saved.length <= 3 ? saved.join(", ") + "." : saved.length + " шв.";
+  setNotice("feedback", "Сохранено на этом устройстве: " + savedSummary, "success");
   update();
   stopWeldReturn();
   // Under the "empty" filter a saved row must disappear; move to the
