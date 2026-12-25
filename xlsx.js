@@ -160,7 +160,7 @@ function ensureDateField(doc, merges, mergeList, row, sharedDateHeader) {
   mergeList.setAttribute("count", String(mergeList.children.length));
 }
 
-function workbookFor(records, template, catalogWelds) {
+function workbookFor(records, template, catalogWelds, cleared = {}) {
   const added = new Set((catalogWelds ?? []).filter(w => w.added).map(w => w.id));
   const {welds, parts, path, uses1904} = template;
   // Always start from the immutable selected file, even on repeated exports.
@@ -177,7 +177,7 @@ function workbookFor(records, template, catalogWelds) {
   for (const {id, row} of welds) {
     const record = records[id];
     if (!record) {
-      if (!added.has(id)) continue;
+      if (!added.has(id) && !Object.hasOwn(cleared, id)) continue;
       for (const column of ["E", "G"]) {
         const cell = doc.querySelector('c[r="' + column + row + '"]');
         if (!cell) continue;

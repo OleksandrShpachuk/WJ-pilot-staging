@@ -52,12 +52,20 @@ function stagingApply(s, p) {
     s.archived=s.archived.filter(x=>x!==id);
     if(p.archived) s.archived.push(id);
   }
+  // Retain explicit clears separately so exports can blank prefilled templates.
+  const cleared=(s.cleared??={})[id]??={};
   for(const c of p.changes??[]) {
     if(s.archived.includes(id)) throw Error("Журнал в архиве.");
     if(!s.journals[id].some(w=>w.id===c.weld)) throw Error("Тестовый шов не найден.");
-    records[c.weld]={stamp:String(c.stamp),date:String(c.date)};
+    if(c.clear===true) {
+      delete records[c.weld];
+      cleared[c.weld]=c.operation;
+    } else {
+      records[c.weld]={stamp:String(c.stamp),date:String(c.date)};
+      delete cleared[c.weld];
+    }
   }
-  return {records,journals:Object.entries(s.journals).map(([project,welds])=>({project,welds})),archived:s.archived,revisionSupported:true};
+  return {records,cleared,journals:Object.entries(s.journals).map(([project,welds])=>({project,welds})),archived:s.archived,revisionSupported:true};
 }
 function stagingOpen() {
   if(!stagingDb) stagingDb=new Promise((resolve,reject)=>{

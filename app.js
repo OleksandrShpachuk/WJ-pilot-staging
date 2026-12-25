@@ -145,7 +145,10 @@ function load() {
     state = project ? stored(project) : {records: {}, pending: []};
     records = {...state.records};
     loadError = false;
-    for (const {weld, stamp, date} of state.pending) records[weld] = {stamp, date};
+    for (const {weld, stamp, date, clear} of state.pending) {
+      if (clear) delete records[weld];
+      else records[weld] = {stamp, date};
+    }
     return true;
   } catch {
     loadError = true;
@@ -400,6 +403,15 @@ function update() {
   find("progress").max = welds.length || 1;
   find("progress").parentElement?.style.setProperty("--filled", String(done / (welds.length || 1)));
   const isArchived = archived.has(project);
+  const canReset = project && !isArchived && !loadError && !moving;
+  const filledSelection = selected().filter(id => records[id]).length;
+  find("reset-selected").hidden = !canReset || !filledSelection;
+  find("reset-selected").textContent = "Очистить данные (" + filledSelection + ")…";
+  find("reset-all").hidden = !canReset || !done;
+  const undo = canReset && state.undo;
+  find("undo-reset").hidden = !undo;
+  find("undo-reset").textContent = undo ? "Отменить сброс (" + undo.length + ")" : "";
+  find("reset-tools").hidden = find("reset-selected").hidden && !undo;
   const move = find("archive-action");
   move.hidden = !project || !archiveSupported;
   move.textContent = isArchived ? "Вернуть в работу" : "В архив";
@@ -411,11 +423,11 @@ function update() {
   for (const checkbox of checks.values()) checkbox.disabled = isArchived;
   find("edit").textContent = selection ? "Заполнить (" + selection + ")" : "Заполнить";
   const matches = template && template.project === project && sameWelds(welds, template.welds);
-  find("export").disabled = done === 0 || !matches || state.pending.length > 0 || loadError || moving || syncing;
+  find("export").disabled = (!done && !Object.keys(state.cleared ?? {}).length) || !matches || state.pending.length > 0 || loadError || moving || syncing;
   const exportHint = find("export-hint");
   exportHint.textContent = loadError ? "Выгрузка недоступна: ошибка чтения." :
     state.pending.length ? "Выгрузка после синхронизации записей." :
-    project && done && !matches ? "Для выгрузки выберите актуальный Excel в разделе «Журнал Excel»." :
+    project && (done || Object.keys(state.cleared ?? {}).length) && !matches ? "Для выгрузки выберите актуальный Excel в разделе «Журнал Excel»." :
     matches ? "Источник выгрузки: " + template.sourceName : "";
   exportHint.hidden = !exportHint.textContent;
   const register = find("register");
@@ -492,7 +504,7 @@ form.onsubmit = event => {
     return;
   }
   const next = {
-    ...state,
+    ...state, undo: null,
     pending: [...state.pending, ...editing.map(weld => ({weld, operation: crypto.randomUUID(), ...record}))]
   };
   try {
@@ -581,7 +593,7 @@ find("register").onclick = async () => {
     if (previous && !result.journals?.some(item => item.project === id && sameWelds(item.welds, selectedTemplate.welds))) {
       throw new Error("Тестовый API не подтвердил обновление.");
     }
-    localStorage.setItem(stateKey(id), JSON.stringify({...stored(id), records: result.records}));
+    localStorage.setItem(stateKey(id), JSON.stringify({...stored(id), records: result.records, cleared: result.cleared ?? {}}));
     saveCatalog(result);
     if (!catalog[selectedTemplate.project]) throw new Error("Тестовый API не подтвердил добавление журнала.");
     showCatalog();
@@ -609,7 +621,7 @@ find("export").onclick = async () => {
     if (latest && !sameWelds(latest, template.welds)) {
       throw new Error("На устройстве есть более новая ревизия. Синхронизируйте журнал и выберите актуальный Excel.");
     }
-    const url = URL.createObjectURL(workbookFor(records, template, latest ?? welds));
+    const url = URL.createObjectURL(workbookFor(records, template, latest ?? welds, state.cleared));
     const link = document.createElement("a");
     link.href = url;
     link.download = project + "-WJ-filled.xlsx";
@@ -635,7 +647,10 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("offline", connection);
 window.addEventListener("storage", event => {
-  if (event.key === catalogKey && event.newValue) {
+  if (event.key === archiveKey && event.newValue) {
+    archived = new Set(JSON.parse(event.newValue));
+    update();
+  } else if (event.key === catalogKey && event.newValue) {
     try {
       Object.assign(catalog, JSON.parse(event.newValue));
       if (project && !sameWelds(welds, catalog[project])) showJournal(project);
@@ -723,12 +738,14 @@ async function synchronize() {
       const expected = new Map(batch.map(change => [change.weld, change]));
       if (!confirmed || typeof confirmed !== "object" || Array.isArray(confirmed) ||
           [...expected].some(([weld, change]) =>
+            change.clear ? Object.hasOwn(confirmed, weld) || result.cleared?.[weld] !== change.operation :
             confirmed[weld]?.stamp !== change.stamp || confirmed[weld]?.date !== change.date)) {
         throw new Error("Тестовый API не подтвердил все отправленные записи.");
       }
       const acknowledged = new Set(batch.map(item => item.operation));
-      const remaining = stored(id).pending.filter(item => !acknowledged.has(item.operation));
-      localStorage.setItem(stateKey(id), JSON.stringify({records: result.records, pending: remaining}));
+      const current = stored(id);
+      const remaining = current.pending.filter(item => !acknowledged.has(item.operation));
+      localStorage.setItem(stateKey(id), JSON.stringify({...current, records: result.records, cleared: result.cleared ?? {}, pending: remaining}));
       verifiedAt.set(id, new Date());
       saveCatalog(result);
       if (project === id) { load(); update(); }
@@ -794,3 +811,80 @@ if (typeof ResizeObserver !== "undefined") {
   headers.forEach(header => measure.observe(header));
 }
 
+
+// A reset and its undo snapshot share one atomic per-journal storage write.
+const resetDialog = find("reset-dialog");
+let resetPlan = null;
+function resetRows(all) {
+  const ids = all ? welds.map(w => w.id) : selected();
+  return ids.filter(id => records[id]).map(weld => ({weld, ...records[weld]}));
+}
+function resetAllowed() {
+  return project && !moving && !archived.has(project) && load() &&
+    !JSON.parse(localStorage.getItem(archiveKey) || "[]").includes(project);
+}
+function askReset(all) {
+  if (!resetAllowed()) return;
+  update();
+  const items = resetRows(all);
+  if (!items.length) return;
+  resetPlan = {project, all, items};
+  find("reset-title").textContent = all ? "Очистить весь журнал?" : "Очистить клейма и даты?";
+  find("reset-summary").textContent = "Журнал " + project.replace("-", "/") +
+    " · " + items.length + " шв. " + (all ? "Сброс затронет все заполненные швы, включая скрытые фильтром." : "Только выбранные заполненные швы.");
+  find("reset-ids").textContent = items.map(item => item.weld).join(", ");
+  find("reset-confirm").textContent = all ? "Очистить всё" : "Очистить";
+  find("reset-error").textContent = "";
+  resetDialog.showModal();
+  resetDialog.scrollTop = 0;
+}
+function applyReset(changes, undo) {
+  try {
+    localStorage.setItem(stateKey(project), JSON.stringify({...state, undo, pending: [...state.pending, ...changes]}));
+  } catch {
+    const message = "Не удалось сохранить изменения. Проверьте свободное место.";
+    if (resetDialog.open) find("reset-error").textContent = message;
+    else setNotice("feedback", message, "error");
+    return;
+  }
+  if (resetDialog.open) resetDialog.close();
+  stopWeldReturn();
+  if (markedSaved) {
+    markedSaved.classList.remove("just-saved");
+    markedSaved.querySelector(".saved-marker").hidden = true;
+    markedSaved = null;
+  }
+  for (const box of checks.values()) box.checked = false;
+  load();
+  update();
+  setNotice("feedback", (undo ? "Очищено" : "Восстановлено") + " на устройстве · " + changes.length + " шв.", "success");
+  (undo ? find("undo-reset") : filterButtons.find(b => b.dataset.filter === weldFilter))?.focus({preventScroll:true});
+  synchronize();
+}
+find("reset-selected").onclick = () => askReset(false);
+find("reset-all").onclick = () => askReset(true);
+find("reset-cancel").onclick = () => resetDialog.close();
+find("reset-confirm").onclick = () => {
+  if (!resetDialog.open || !resetPlan) return;
+  const {all, items} = resetPlan;
+  if (project !== resetPlan.project || !resetAllowed() ||
+      JSON.stringify(resetRows(all)) !== JSON.stringify(items)) {
+    find("reset-error").textContent = "Журнал изменился. Отмените действие и проверьте выбор.";
+    return;
+  }
+  const changes = items.map(({weld}) => ({weld, clear:true, operation:crypto.randomUUID()}));
+  applyReset(changes, items.map((item, i) => ({...item, token:changes[i].operation})));
+};
+find("undo-reset").onclick = () => {
+  const snapshot = state.undo;
+  if (!snapshot?.length || !resetAllowed()) return;
+  const tokens = {...state.cleared};
+  for (const c of state.pending) tokens[c.weld] = c.clear ? c.operation : null;
+  if (JSON.stringify(snapshot) !== JSON.stringify(state.undo) ||
+      snapshot.some(({weld, token}) => !checks.has(weld) || records[weld] || tokens[weld] !== token)) {
+    update();
+    setNotice("feedback", "Журнал изменился. Проверьте данные перед восстановлением.", "warning");
+    return;
+  }
+  applyReset(snapshot.map(({weld,stamp,date}) => ({weld,stamp,date,operation:crypto.randomUUID()})), null);
+};

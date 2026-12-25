@@ -491,3 +491,19 @@ body:has(dialog[open]) #weld-top { pointer-events: none; }
   .actions #weld-top > .ui-icon { transform: translateX(4px); transition: transform 200ms var(--settle); }
   .actions #weld-top[data-visible="true"] > .ui-icon { transform: translateX(0); }
 }
+
+/* RC-3 */
+#reset-tools { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; }
+#reset-tools button, #reset-all { min-height: 44px; padding: .4rem .65rem; font-size: .9rem; }
+button.reset-link:not(.secondary):not(.quiet) { color: #ffb4ad; background: transparent; border-color: transparent; }
+button.reset-link:not(.secondary):not(.quiet):enabled:active { background: #482d35; border-color: #bf7774; }
+#reset-all { width: 100%; margin-top: .5rem; }
+#reset-confirm { background: #9c3039; color: white; border-color: #e58b90; }
+#reset-confirm:active { background: #792630; }
+#reset-ids { max-height: 19dvh; overflow: auto; color: var(--accent-text); }
+#reset-error { color: #ffb4ad; }
+#reset-dialog { max-height: 90dvh; overflow: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  #reset-dialog[open] { --enter-y: 8px; animation: editor-in 190ms var(--settle); }
+  #reset-dialog[open]::backdrop { animation: shade-in 150ms ease-out; }
+}
